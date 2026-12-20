@@ -1,0 +1,4 @@
+import { ServicePageLayout } from "@/components/pages/service-page-layout";
+import RequestForm from "@/components/request-form";
+export const metadata={title:"Pedir diligência | NHAMPULE",description:"Identifique o documento que pretende obter ou o acto que precisa de praticar. Se já tiver apresentado um pedido, indique apenas a fase em que se encontra."};
+export default function Page(){return <ServicePageLayout showSectionLogo eyebrow="NHAMPULE" title="Pedir diligência" description="Identifique o documento que pretende obter ou o acto que precisa de praticar. Se já tiver apresentado um pedido, indique apenas a fase em que se encontra." primaryLabel="Preencher o pedido" primaryHref="#primeiro-campo"><section className="px-6 py-24 md:px-10"><div className="mx-auto max-w-4xl"><RequestForm kind="diligencia" /></div></section></ServicePageLayout>}

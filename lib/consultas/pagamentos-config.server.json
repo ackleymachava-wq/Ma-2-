@@ -1,0 +1,185 @@
+{
+  "versao": 1,
+  "ambiente": "SIMULACAO",
+  "pagamentos_reais": false,
+  "moeda": "MZN",
+  "unidade_monetaria": "centavo",
+  "fuso_horario": "Africa/Maputo",
+  "casos": [
+    {
+      "codigo": "VN",
+      "modalidade": "VIDEO",
+      "prioridade": "NORMAL",
+      "prazo_horas_corridas": 48,
+      "honorarios_sugeridos_centavos": 700000
+    },
+    {
+      "codigo": "VU",
+      "modalidade": "VIDEO",
+      "prioridade": "URGENTE",
+      "prazo_horas_corridas": 24,
+      "honorarios_sugeridos_centavos": 1000000
+    },
+    {
+      "codigo": "PN",
+      "modalidade": "PRESENCIAL",
+      "prioridade": "NORMAL",
+      "prazo_horas_corridas": 48,
+      "honorarios_sugeridos_centavos": 900000
+    },
+    {
+      "codigo": "PU",
+      "modalidade": "PRESENCIAL",
+      "prioridade": "URGENTE",
+      "prazo_horas_corridas": 24,
+      "honorarios_sugeridos_centavos": 1200000
+    }
+  ],
+  "regras": {
+    "duracao_maxima_minutos": 45,
+    "inicio_prazo": "PROVISAO_CONFIRMADA",
+    "fim_prazo": "INICIO_CONSULTA",
+    "percentagem_maxima_provisao": 50,
+    "arredondar_limite_para_baixo": true,
+    "fase_saldo_apos": "CONSULTA_REALIZADA",
+    "debito_automatico": false,
+    "validar_honorarios_por_consulta": true,
+    "validar_conflitos_e_disponibilidade": true,
+    "validar_sala_se_presencial": true,
+    "exigir_aceitacao_registada": true,
+    "validar_inicio_antecipado_se_aplicavel": true,
+    "maximo_tentativas_em_curso_por_cobranca": 1,
+    "exibir_valores_e_meios_em_publico": false
+  },
+  "canais": {
+    "TRANSFERENCIA": {
+      "nome": "Transferência bancária",
+      "activo": false,
+      "metix_confirmado": false,
+      "confirmacao": "CONFERENCIA_DE_CREDITO",
+      "apto_para_urgente": false
+    },
+    "PAGINA_DO_PRESTADOR": {
+      "nome": "Carteira móvel ou cartão",
+      "prestador_previsto": "debito.co.mz",
+      "activo": false,
+      "confirmacao": "CONFERENCIA_NO_PAINEL",
+      "meios": {
+        "MPESA": {
+          "nome": "M-Pesa",
+          "activo": false,
+          "apto_para_urgente": false
+        },
+        "EMOLA": {
+          "nome": "e-Mola",
+          "activo": false,
+          "apto_para_urgente": false
+        },
+        "CARTAO": {
+          "nome": "Visa ou Mastercard",
+          "activo": false,
+          "apto_para_urgente": false
+        }
+      }
+    }
+  },
+  "fases": [
+    "PROVISAO",
+    "SALDO",
+    "EM_DEVOLUCAO",
+    "DEVOLVIDA"
+  ],
+  "botoes": {
+    "pedido": "Enviar pedido",
+    "pagamento_provisao": "Pagar provisão de {valor} MT",
+    "pagamento_saldo": "Pagar saldo de {valor} MT",
+    "transferencia": "Já transferi",
+    "prestador": "Continuar para pagamento",
+    "pendente": "Consultar estado"
+  },
+  "mensagens": {
+    "pedido_recebido": "Recebemos o seu pedido {referencia}. Aguarde a confirmação. O pedido não suspende prazos legais.",
+    "a_verificar": "Estamos a verificar o pagamento. Não repita a operação.",
+    "falhou_sem_debito": "O pagamento não foi efectuado. Pode tentar novamente enquanto a proposta estiver válida.",
+    "revisao": "A operação está em análise. Não volte a pagar. Para obter ajuda, indique a referência {referencia} a consultas@nhampule.com.",
+    "reserva_confirmada": "Recebemos {valor} MT. A sua consulta está confirmada para {data_hora}, hora de Maputo.",
+    "saldo_devido": "A consulta terminou. Deduzida a provisão, o saldo a pagar é de {valor} MT. Consulte a nota de honorários.",
+    "liquidada": "Pagamento concluído. O recibo está disponível na área reservada.",
+    "valor_devolucao": "Solicitamos a devolução de {valor} MT. O prazo de crédito depende da instituição de pagamento."
+  },
+  "testes_locais": [
+    {
+      "caso": "VN",
+      "honorarios_aprovados_centavos": 700000,
+      "provisao_confirmada_centavos": 350000,
+      "esperado": {
+        "limite_provisao_centavos": 350000,
+        "saldo_centavos": 350000
+      }
+    },
+    {
+      "caso": "VU",
+      "honorarios_aprovados_centavos": 1000000,
+      "provisao_confirmada_centavos": 500000,
+      "esperado": {
+        "limite_provisao_centavos": 500000,
+        "saldo_centavos": 500000
+      }
+    },
+    {
+      "caso": "PN",
+      "honorarios_aprovados_centavos": 900000,
+      "provisao_confirmada_centavos": 450000,
+      "esperado": {
+        "limite_provisao_centavos": 450000,
+        "saldo_centavos": 450000
+      }
+    },
+    {
+      "caso": "PU",
+      "honorarios_aprovados_centavos": 1200000,
+      "provisao_confirmada_centavos": 600000,
+      "esperado": {
+        "limite_provisao_centavos": 600000,
+        "saldo_centavos": 600000
+      }
+    },
+    {
+      "caso": "VN",
+      "honorarios_aprovados_centavos": 700000,
+      "provisao_confirmada_centavos": 250000,
+      "esperado": {
+        "limite_provisao_centavos": 350000,
+        "saldo_centavos": 450000
+      }
+    },
+    {
+      "caso": "VN",
+      "honorarios_aprovados_centavos": 500001,
+      "provisao_confirmada_centavos": 250000,
+      "esperado": {
+        "limite_provisao_centavos": 250000,
+        "saldo_centavos": 250001
+      }
+    },
+    {
+      "caso": "VU",
+      "honorarios_aprovados_centavos": 1000000,
+      "provisao_pedida_centavos": 500001,
+      "esperado": {
+        "provisao_permitida": false
+      }
+    },
+    {
+      "caso": "VN",
+      "anterior": "PN",
+      "honorarios_aprovados_centavos": 700000,
+      "provisao_confirmada_centavos": 450000,
+      "esperado": {
+        "limite_provisao_centavos": 350000,
+        "devolver_antes_da_consulta_centavos": 100000,
+        "saldo_centavos": 350000
+      }
+    }
+  ]
+}
