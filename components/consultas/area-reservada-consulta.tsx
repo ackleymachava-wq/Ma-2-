@@ -63,11 +63,25 @@ type EstadoFluxo =
   | "EM_DEVOLUCAO"
   | "DEVOLVIDA";
 
+export type PedidoConsultaResumo = {
+  referencia: string;
+  codigoOpcao: ConsultaOpcaoView["codigo"];
+  modalidade: "VIDEO" | "PRESENCIAL";
+  prioridade: "NORMAL" | "URGENTE";
+  dataPreferida: string;
+  periodoPreferido: string;
+  prazoLegal: string;
+  alertaUrgencia: boolean;
+  criadoEm: string;
+  estadoInterno: "AGUARDA_VERIFICACAO" | "PROPOSTA_DISPONIVEL";
+};
+
 type Props = {
   opcoes: ConsultaOpcaoView[];
   mudancaExemplo: MudancaExemploView;
   duracaoMaximaMinutos: number;
   prestadorPrevisto: string;
+  pedidoInicial?: PedidoConsultaResumo | null;
 };
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -100,15 +114,22 @@ export default function AreaReservadaConsulta({
   mudancaExemplo,
   duracaoMaximaMinutos,
   prestadorPrevisto,
+  pedidoInicial = null,
 }: Props) {
-  const [autenticado, setAutenticado] = useState(false);
-  const [authEmail, setAuthEmail] = useState("");
-  const [authRef, setAuthRef] = useState("");
+  const [pedidoAtivo, setPedidoAtivo] = useState<PedidoConsultaResumo | null>(pedidoInicial);
+  const [autenticado, setAutenticado] = useState(Boolean(pedidoInicial));
+  const [authContacto, setAuthContacto] = useState("");
+  const [authRef, setAuthRef] = useState(pedidoInicial?.referencia ?? "");
   const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
-  const [codigoAtivo, setCodigoAtivo] = useState<ConsultaOpcaoView["codigo"]>("VN");
+  const [codigoAtivo, setCodigoAtivo] = useState<ConsultaOpcaoView["codigo"]>(
+    pedidoInicial?.codigoOpcao ?? "VN"
+  );
   const [estado, setEstado] = useState<EstadoFluxo>("PROVISAO");
   const [mostrarMudancaPnVn, setMostrarMudancaPnVn] = useState(false);
+  const [faltaSalaOuImpedimento, setFaltaSalaOuImpedimento] = useState(false);
+  const [tentativaEmCurso, setTentativaEmCurso] = useState(false);
 
   // Duas caixas de aceitação separadas e desmarcadas por defeito
   const [aceitaCondicoes, setAceitaCondicoes] = useState(false);
@@ -123,30 +144,61 @@ export default function AreaReservadaConsulta({
   const emPagamento = estado === "PROVISAO" || estado === "SALDO";
   const pendenteBloqueado = estado === "A_VERIFICAR" || estado === "REVISAO";
 
+  const baseRef = pedidoAtivo?.referencia ?? "NH-2026-842190";
   const referenciaFase =
     estado === "SALDO" || estado === "LIQUIDADA"
-      ? `NH-2026-842190-${opcao.codigo}-S2`
-      : `NH-2026-842190-${opcao.codigo}-P1`;
-  const dataHoraProposta = "24 de Dezembro de 2026, às 10:00";
+      ? `${baseRef}-${opcao.codigo}-S2`
+      : `${baseRef}-${opcao.codigo}-P1`;
+  const dataHoraProposta = pedidoAtivo?.dataPreferida
+    ? `${pedidoAtivo.dataPreferida}${pedidoAtivo.periodoPreferido ? ` (${pedidoAtivo.periodoPreferido})` : ""}`
+    : "24 de Dezembro de 2026, às 10:00";
   const expiracaoProposta = "22 de Dezembro de 2026, às 18:00";
   const valorAtualFmt = isSaldo ? opcao.saldoFmt : opcao.provisaoFmt;
 
   const aceitacaoValida =
     isSaldo || (aceitaCondicoes && (!exigeRegimeConsumo || aceitaInicioAntecipado));
 
+  const meiosExternosAptosUrgente = opcao.meios.filter(
+    (m) => m.codigo !== "TRANSFERENCIA" && m.aptoParaUrgente
+  );
+  const mostrarOpcaoExterna = !isUrgente || meiosExternosAptosUrgente.length > 0;
   const meiosVisiveis = opcao.meios.filter(
     (m) => m.codigo === "TRANSFERENCIA" || (!isUrgente || m.aptoParaUrgente)
   );
   const existeAlgumMeioActivo = meiosVisiveis.some((m) => m.disponivelParaPrioridade);
 
-  function handleSimularAcesso(e: React.FormEvent) {
+  async function handleSimularAcesso(e: React.FormEvent) {
     e.preventDefault();
     setAuthError("");
-    if (!authEmail.trim() || !authRef.trim()) {
-      setAuthError("Indique o seu correio electrónico e a referência do pedido para entrar na área reservada.");
+    if (!authContacto.trim() || !authRef.trim()) {
+      setAuthError("Indique o seu correio electrónico ou telefone e a referência do pedido para entrar na área reservada.");
       return;
     }
-    setAutenticado(true);
+    setAuthLoading(true);
+    try {
+      const response = await fetch("/api/consultas/aceder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ referencia: authRef, contacto: authContacto }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.ok !== true || !result?.pedido) {
+        setAuthError(
+          typeof result?.erro === "string"
+            ? result.erro
+            : "Não foi possível validar o acesso com os dados indicados."
+        );
+        return;
+      }
+      const p = result.pedido as PedidoConsultaResumo;
+      setPedidoAtivo(p);
+      setCodigoAtivo(p.codigoOpcao);
+      setAutenticado(true);
+    } catch {
+      setAuthError("Não foi possível validar o acesso neste momento.");
+    } finally {
+      setAuthLoading(false);
+    }
   }
 
   function handleEntrarDemonstracao() {
@@ -154,14 +206,21 @@ export default function AreaReservadaConsulta({
     setAutenticado(true);
   }
 
+  async function handleSair() {
+    await fetch("/api/consultas/aceder", { method: "DELETE" }).catch(() => undefined);
+    setAutenticado(false);
+    setPedidoAtivo(null);
+  }
+
   function handleSimularTentativa(canal: "TRANSFERENCIA" | "PRESTADOR") {
+    if (faltaSalaOuImpedimento || tentativaEmCurso || pendenteBloqueado) return;
     if (!aceitacaoValida) {
       setAcaoPropostaFeedback(
         "Para avançar, assinale as caixas de aceitação obrigatórias (ou escolha data posterior a sete dias / desistência sem cobrança)."
       );
       return;
     }
-    if (pendenteBloqueado) return;
+    setTentativaEmCurso(true);
     setAcaoPropostaFeedback(
       canal === "TRANSFERENCIA"
         ? "Simulação: aviso de transferência registado. O pagamento só é confirmado após conferência do crédito em conta pelo escritório."
@@ -169,6 +228,7 @@ export default function AreaReservadaConsulta({
     );
     setConsultaEstadoMsg("");
     setEstado("A_VERIFICAR");
+    setTentativaEmCurso(false);
   }
 
   function handleConsultarEstado() {
@@ -180,6 +240,7 @@ export default function AreaReservadaConsulta({
   function trocarOpcao(novoCodigo: ConsultaOpcaoView["codigo"]) {
     setCodigoAtivo(novoCodigo);
     setMostrarMudancaPnVn(false);
+    setFaltaSalaOuImpedimento(false);
     setEstado("PROVISAO");
     setAceitaCondicoes(false);
     setAceitaInicioAntecipado(false);
@@ -209,13 +270,13 @@ export default function AreaReservadaConsulta({
 
           <form onSubmit={handleSimularAcesso} className="mt-7 space-y-5">
             <label className="block text-sm font-medium text-[#172B46]">
-              Correio electrónico
+              Correio electrónico ou telefone utilizado no pedido
               <input
-                type="email"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
+                type="text"
+                value={authContacto}
+                onChange={(e) => setAuthContacto(e.target.value)}
                 autoComplete="email"
-                placeholder="nome@exemplo.com"
+                placeholder="nome@exemplo.com ou +258 84..."
                 className="mt-2 h-12 w-full border border-slate-200 bg-white px-4 text-sm text-[#172B46] outline-none focus:border-[#B69A62]"
               />
             </label>
@@ -240,9 +301,10 @@ export default function AreaReservadaConsulta({
             <div className="flex flex-col gap-3 pt-2">
               <button
                 type="submit"
-                className="w-full bg-[#172B46] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+                disabled={authLoading}
+                className="w-full bg-[#172B46] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-60"
               >
-                Entrar na área reservada
+                {authLoading ? "A validar..." : "Entrar na área reservada"}
               </button>
               <button
                 type="button"
@@ -276,12 +338,26 @@ export default function AreaReservadaConsulta({
           </p>
           <button
             type="button"
-            onClick={() => setAutenticado(false)}
+            onClick={handleSair}
             className="text-left text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-[#172B46]"
           >
             Sair da área reservada
           </button>
         </div>
+
+        {pedidoAtivo && (
+          <div className="mt-4 border border-emerald-200 bg-emerald-50/50 p-4 text-xs leading-6 text-[#172B46]">
+            <p>
+              <strong>Pedido carregado:</strong> Ref. <strong>{pedidoAtivo.referencia}</strong> ({pedidoAtivo.codigoOpcao})
+              {pedidoAtivo.alertaUrgencia ? " · Alerta de urgência activo para o escritório" : ""}
+              {pedidoAtivo.prazoLegal ? ` · Prazo legal indicado: ${pedidoAtivo.prazoLegal}` : ""}
+            </p>
+            <p className="mt-1 text-slate-600">
+              Passo 2 (escritório): verificar contacto, eventuais conflitos, agenda
+              {pedidoAtivo.modalidade === "PRESENCIAL" ? " e sala" : ""} antes de «Reservar e enviar proposta».
+            </p>
+          </div>
+        )}
 
         <div className="mt-4">
           <p className="text-xs text-slate-500">Opção de consulta (VN / VU / PN / PU):</p>
@@ -341,6 +417,7 @@ export default function AreaReservadaConsulta({
               type="button"
               onClick={() => {
                 setMostrarMudancaPnVn(true);
+                setFaltaSalaOuImpedimento(false);
                 setAcaoPropostaFeedback("");
                 setConsultaEstadoMsg("");
               }}
@@ -351,6 +428,20 @@ export default function AreaReservadaConsulta({
               }`}
             >
               Exemplo PN → VN
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFaltaSalaOuImpedimento((v) => !v);
+                setAcaoPropostaFeedback("");
+              }}
+              className={`border px-3 py-1.5 text-xs font-medium transition ${
+                faltaSalaOuImpedimento
+                  ? "border-amber-400 bg-amber-50 text-amber-900"
+                  : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
+              }`}
+            >
+              {faltaSalaOuImpedimento ? "Com falta de sala / impedimento" : "Simular falta de sala / impedimento"}
             </button>
           </div>
         </div>
@@ -664,8 +755,22 @@ export default function AreaReservadaConsulta({
             <strong>{referenciaFase}</strong> · Pagar até {expiracaoProposta}
           </p>
 
-          {/* Estado pendente: bloquear novas tentativas e mudança de meio */}
-          {estado === "A_VERIFICAR" ? (
+          {/* Sem vaga / falta de sala / impedimento: proibir cobrança */}
+          {faltaSalaOuImpedimento ? (
+            <div className="mt-6 border border-amber-200 bg-amber-50 p-6 text-sm leading-7 text-[#172B46]">
+              <div className="flex items-start gap-3">
+                <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                <div>
+                  <p className="font-semibold">Sem vaga ou impedimento detectado — cobrança bloqueada.</p>
+                  <p className="mt-1 text-slate-700">
+                    {opcao.modalidade === "PRESENCIAL"
+                      ? "Sem disponibilidade de sala ou havendo impedimento, não cobrar provisão. Proponha nova data e obtenha aceitação antes de cobrar."
+                      : "Sem disponibilidade na agenda ou havendo impedimento, não cobrar provisão. Proponha nova data e obtenha aceitação antes de cobrar."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : estado === "A_VERIFICAR" ? (
             <div className="mt-6 space-y-5 border border-[#B69A62]/50 bg-[#F8F8F6] p-6">
               <div className="flex items-start gap-3">
                 <Clock3 size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
@@ -752,8 +857,9 @@ export default function AreaReservadaConsulta({
                     <div className="mt-5 flex flex-col gap-3">
                       <button
                         type="button"
+                        disabled={tentativaEmCurso}
                         onClick={() => handleSimularTentativa("TRANSFERENCIA")}
-                        className="w-full sm:w-auto bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+                        className="w-full sm:w-auto bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-50"
                       >
                         Já transferi
                       </button>
@@ -762,61 +868,62 @@ export default function AreaReservadaConsulta({
                 </div>
               </div>
 
-              {/* Opção 2: Carteira móvel ou cartão via debito.co.mz */}
-              <div className="border border-slate-200 p-6">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[#B69A62]">
-                    <Smartphone size={18} strokeWidth={1.5} />
-                    <CreditCard size={18} strokeWidth={1.5} />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-semibold text-[#172B46]">
-                        Carteira móvel ou cartão ({prestadorPrevisto})
-                      </h3>
-                      <span className="text-xs font-medium text-slate-500">
-                        Inactivo em simulação
-                      </span>
+              {/* Opção 2: Carteira móvel ou cartão via debito.co.mz (ocultada em urgente sem meios aptos) */}
+              {mostrarOpcaoExterna ? (
+                <div className="border border-slate-200 p-6">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[#B69A62]">
+                      <Smartphone size={18} strokeWidth={1.5} />
+                      <CreditCard size={18} strokeWidth={1.5} />
                     </div>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">
-                      Abre a página segura do prestador (<strong>{prestadorPrevisto}</strong>) para
-                      autorizar M-Pesa, e-Mola ou Visa/Mastercard. O escritório nunca recolhe
-                      números de cartão, CVV, PIN nem envia o assunto jurídico ao prestador.
-                    </p>
-
-                    <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
-                      {opcao.meios
-                        .filter((m) => m.codigo !== "TRANSFERENCIA")
-                        .map((m) => (
-                          <span
-                            key={m.codigo}
-                            className="border border-slate-200 bg-[#F8F8F6] px-3 py-1.5"
-                          >
-                            {m.nome}
-                            {isUrgente && !m.aptoParaUrgente ? " · Excluído em urgente" : " · Em preparação"}
-                          </span>
-                        ))}
-                    </div>
-
-                    {isUrgente && (
-                      <p className="mt-3 text-xs leading-6 text-amber-800">
-                        Na provisão urgente, apenas serão exibidos meios com confirmação garantida
-                        dentro da validade da vaga. Sem alternativa viável, não cobrar.
+                    <div className="flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold text-[#172B46]">
+                          Carteira móvel ou cartão ({prestadorPrevisto})
+                        </h3>
+                        <span className="text-xs font-medium text-slate-500">
+                          Inactivo em simulação
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">
+                        Abre a página segura do prestador (<strong>{prestadorPrevisto}</strong>) para
+                        autorizar M-Pesa, e-Mola ou Visa/Mastercard. O escritório nunca recolhe
+                        números de cartão, CVV, PIN nem envia o assunto jurídico ao prestador.
                       </p>
-                    )}
 
-                    <div className="mt-5 flex flex-col gap-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSimularTentativa("PRESTADOR")}
-                        className="w-full sm:w-auto border border-[#172B46] bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
-                      >
-                        Continuar para pagamento
-                      </button>
+                      <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
+                        {opcao.meios
+                          .filter((m) => m.codigo !== "TRANSFERENCIA")
+                          .map((m) => (
+                            <span
+                              key={m.codigo}
+                              className="border border-slate-200 bg-[#F8F8F6] px-3 py-1.5"
+                            >
+                              {m.nome} · Em preparação
+                            </span>
+                          ))}
+                      </div>
+
+                      <div className="mt-5 flex flex-col gap-3">
+                        <button
+                          type="button"
+                          disabled={tentativaEmCurso}
+                          onClick={() => handleSimularTentativa("PRESTADOR")}
+                          className="w-full sm:w-auto border border-[#172B46] bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-50"
+                        >
+                          Continuar para pagamento
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
+                  Na provisão urgente, a opção externa ({prestadorPrevisto}) fica ocultada enquanto
+                  não existirem meios com confirmação garantida dentro da validade da vaga. Sem
+                  alternativa viável, não cobrar.
+                </div>
+              )}
             </div>
           )}
 

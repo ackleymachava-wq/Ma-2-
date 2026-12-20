@@ -331,7 +331,7 @@ export default function Navbar() {
       <div className="justify-self-end gap-4">
         <Link
           href="/marcar-consulta"
-          className="inline-flex h-10 lg:h-11 w-fit items-center justify-center rounded-xs border bg-[#1C2F45] px-3 md:px-7 text-sm md:text-base font-medium text-white transition-colors hover:bg-[#172B46]"
+          className="inline-flex h-10 lg:h-11 w-fit whitespace-nowrap items-center justify-center rounded-xs border bg-[#1C2F45] px-3 md:px-7 text-xs sm:text-sm md:text-base font-medium text-white transition-colors hover:bg-[#172B46]"
         >
           Marcar consulta
         </Link>

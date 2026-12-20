@@ -71,52 +71,49 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
     }
 
     const recipient = kind === "consulta" ? "consultas@nhampule.com" : "geral@nhampule.com";
-    const generatedRef =
-      kind === "consulta"
-        ? `NH-${new Date().getFullYear()}-${String(Math.floor(100000 + Math.random() * 900000))}`
-        : "";
-    const atendimentoVal = String(data.get("atendimento") || "");
-    const prioridadeVal = String(data.get("prioridade") || "NORMAL");
-    const prazoLegalVal = String(data.get("prazo_legal") || "").trim();
-    const isVideo = atendimentoVal === "VIDEO";
-    const isUrgente = prioridadeVal === "URGENTE";
-    const codigoOpcao =
-      kind === "consulta"
-        ? isVideo
-          ? isUrgente
-            ? "VU"
-            : "VN"
-          : isUrgente
-            ? "PU"
-            : "PN"
-        : undefined;
-    const alertaUrgencia = kind === "consulta" && (isUrgente || Boolean(prazoLegalVal));
-    const subject = kind === "consulta"
-      ? `${alertaUrgencia ? "[URGENTE] " : ""}Pedido de consulta ${generatedRef} (${codigoOpcao}) — NHAMPULE`
-      : kind === "diligencia"
-        ? "Pedido de diligência — NHAMPULE"
-        : kind === "institucional"
-          ? "Pedido institucional — NHAMPULE"
-          : "Mensagem de contacto — NHAMPULE";
 
     setSubmitting(true);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     try {
+      if (kind === "consulta") {
+        const response = await fetch("/api/consultas/pedido", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            ...Object.fromEntries(data.entries()),
+            privacidade: form.querySelector<HTMLInputElement>('[name="privacidade"]')?.checked === true,
+          }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result?.ok !== true) {
+          setError(
+            typeof result?.erro === "string"
+              ? result.erro
+              : `Não foi possível confirmar o envio. Os dados preenchidos foram mantidos para que possa rever ou contactar directamente o escritório:\n\n${recipient} · +258 84 448 6666`
+          );
+          return;
+        }
+        setReference(String(result.referencia || ""));
+        setSubmitted(true);
+        return;
+      }
+
+      const subject =
+        kind === "diligencia"
+          ? "Pedido de diligência — NHAMPULE"
+          : kind === "institucional"
+            ? "Pedido institucional — NHAMPULE"
+            : "Mensagem de contacto — NHAMPULE";
+
       const response = await fetch(`https://formsubmit.co/ajax/${recipient}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
           ...Object.fromEntries(data.entries()),
-          ...(kind === "consulta"
-            ? {
-                referencia: generatedRef,
-                codigo_opcao: codigoOpcao,
-                alerta_urgencia: alertaUrgencia ? "Sim" : "Não",
-              }
-            : {}),
           _subject: subject,
           _replyto: email || undefined,
           _template: "table",
@@ -126,7 +123,6 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
       const result = await response.json().catch(() => ({}));
       const isSuccess = result?.success === true || result?.success === "true";
       if (!response.ok || !isSuccess) throw new Error("submit_failed");
-      setReference(generatedRef);
       setSubmitted(true);
     } catch {
       setError(`Não foi possível confirmar o envio. Os dados preenchidos foram mantidos para que possa rever ou contactar directamente o escritório:\n\n${recipient} · +258 84 448 6666`);
@@ -163,6 +159,27 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
     return (
       <div className="border border-[#B69A62]/40 bg-white p-8 md:p-10 space-y-6">
         <p className="text-sm leading-7 text-[#172B46]">{success}</p>
+        {kind === "consulta" && (
+          <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+            <Link
+              href="/area-reservada/consulta"
+              className="inline-flex items-center justify-center bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+            >
+              Aceder à área reservada (simulação)
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(false);
+                setReference("");
+                setError("");
+              }}
+              className="inline-flex items-center justify-center border border-[#172B46] px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
+            >
+              Enviar outro pedido
+            </button>
+          </div>
+        )}
         <p className="border-l-2 border-[#B69A62] pl-4 text-sm leading-7 text-slate-600">
           <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a palavra-passe ou códigos de confirmação. Se receber instruções de pagamento diferentes das acordadas, suspenda a operação e confirme por um contacto do escritório que já conheça.
         </p>

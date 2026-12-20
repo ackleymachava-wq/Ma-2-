@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Lock } from "lucide-react";
 import { ServicePageLayout } from "@/components/pages/service-page-layout";
 import AreaReservadaConsulta, {
@@ -12,6 +14,10 @@ import {
   listarMeiosParaPrioridade,
   type ConsultaCaso,
 } from "@/lib/consultas/pagamentos-regras";
+import {
+  CONSULTA_COOKIE_NAME,
+  obterPedidoPorReferencia,
+} from "@/lib/consultas/pedidos-store.server";
 
 export const metadata: Metadata = {
   title: "Área Reservada — Consulta e Pagamento | NHAMPULE",
@@ -22,7 +28,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AreaReservadaConsultaPage() {
+function buildViewProps() {
   const opcoes: ConsultaOpcaoView[] = (PAGAMENTOS_CONFIG.casos as ConsultaCaso[]).map((caso) => {
     const limite = calcularPagamentoConsulta({
       honorarios_aprovados_centavos: caso.honorarios_sugeridos_centavos,
@@ -74,6 +80,27 @@ export default function AreaReservadaConsultaPage() {
     saldoFinalFmt: formatarCentavosParaMT(mudancaCalc.saldo_centavos),
   };
 
+  return { opcoes, mudancaExemplo };
+}
+
+async function AreaReservadaConsultaLoader() {
+  const cookieStore = await cookies();
+  const refCookie = cookieStore.get(CONSULTA_COOKIE_NAME)?.value ?? "";
+  const pedidoInicial = refCookie ? obterPedidoPorReferencia(refCookie) : null;
+  const { opcoes, mudancaExemplo } = buildViewProps();
+
+  return (
+    <AreaReservadaConsulta
+      opcoes={opcoes}
+      mudancaExemplo={mudancaExemplo}
+      duracaoMaximaMinutos={PAGAMENTOS_CONFIG.regras.duracao_maxima_minutos}
+      prestadorPrevisto={PAGAMENTOS_CONFIG.canais.PAGINA_DO_PRESTADOR.prestador_previsto}
+      pedidoInicial={pedidoInicial}
+    />
+  );
+}
+
+export default function AreaReservadaConsultaPage() {
   return (
     <ServicePageLayout
       showSectionLogo
@@ -83,12 +110,15 @@ export default function AreaReservadaConsultaPage() {
       icon={<Lock size={54} strokeWidth={1} />}
     >
       <section className="px-6 py-20 md:px-10">
-        <AreaReservadaConsulta
-          opcoes={opcoes}
-          mudancaExemplo={mudancaExemplo}
-          duracaoMaximaMinutos={PAGAMENTOS_CONFIG.regras.duracao_maxima_minutos}
-          prestadorPrevisto={PAGAMENTOS_CONFIG.canais.PAGINA_DO_PRESTADOR.prestador_previsto}
-        />
+        <Suspense
+          fallback={
+            <div className="mx-auto max-w-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
+              A carregar área reservada...
+            </div>
+          }
+        >
+          <AreaReservadaConsultaLoader />
+        </Suspense>
       </section>
     </ServicePageLayout>
   );
