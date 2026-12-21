@@ -40,10 +40,21 @@ export interface PedidoConsultaPublicoPrivado {
 }
 
 export const CONSULTA_COOKIE_NAME = "nh_consulta_ref";
+export const CONSULTA_SESSION_COOKIE_NAME = "nh_consulta_session";
 
 const globalStore = globalThis as typeof globalThis & {
   __nhampulePedidosConsulta?: Map<string, PedidoConsulta>;
+  __nhampuleSessionSecret?: string;
 };
+
+function getSessionSecret(): string {
+  const fromEnv = process.env.CONSULTA_SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (!globalStore.__nhampuleSessionSecret) {
+    globalStore.__nhampuleSessionSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return globalStore.__nhampuleSessionSecret;
+}
 
 function getStore(): Map<string, PedidoConsulta> {
   if (!globalStore.__nhampulePedidosConsulta) {
@@ -177,4 +188,54 @@ export function autenticarPedidoPorContacto(
     criadoEm: pedido.criadoEm,
     estadoInterno: pedido.estadoInterno,
   };
+}
+
+export function toResumoPublicoPrivado(pedido: PedidoConsulta): PedidoConsultaPublicoPrivado {
+  return {
+    referencia: pedido.referencia,
+    codigoOpcao: pedido.codigoOpcao,
+    modalidade: pedido.modalidade,
+    prioridade: pedido.prioridade,
+    dataPreferida: pedido.dataPreferida,
+    periodoPreferido: pedido.periodoPreferido,
+    prazoLegal: pedido.prazoLegal,
+    alertaUrgencia: pedido.alertaUrgencia,
+    criadoEm: pedido.criadoEm,
+    estadoInterno: pedido.estadoInterno,
+  };
+}
+
+/**
+ * Assina apenas metadados neutros do pedido (sem nome, email, telefone ou tema)
+ * para reconhecimento automático via cookie httpOnly.
+ */
+export function assinarSessaoPedido(resumo: PedidoConsultaPublicoPrivado): string {
+  const payload = Buffer.from(JSON.stringify(resumo), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function lerSessaoPedido(token: string): PedidoConsultaPublicoPrivado | null {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+
+  const expected = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(payload)
+    .digest("base64url");
+  if (!compararSeguros(sig, expected)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8")
+    ) as PedidoConsultaPublicoPrivado;
+    if (!parsed?.referencia || !parsed?.codigoOpcao) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }

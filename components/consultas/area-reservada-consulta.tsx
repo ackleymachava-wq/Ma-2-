@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,7 +15,6 @@ import {
   CreditCard,
   FileText,
   Landmark,
-  Lock,
   Mail,
   RefreshCw,
   ShieldCheck,
@@ -87,6 +87,10 @@ type Props = {
   duracaoMaximaMinutos: number;
   prestadorPrevisto: string;
   pedidoInicial?: PedidoConsultaResumo | null;
+  etapaInicial?: EtapaCliente;
+  onEtapaChange?: (etapa: EtapaCliente) => void;
+  onCorrigirPedido?: () => void;
+  onNovoPedido?: () => void;
 };
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -140,21 +144,25 @@ export default function AreaReservadaConsulta({
   duracaoMaximaMinutos,
   prestadorPrevisto,
   pedidoInicial = null,
+  etapaInicial = "DETALHES",
+  onEtapaChange,
+  onCorrigirPedido,
+  onNovoPedido,
 }: Props) {
-  const [pedidoAtivo, setPedidoAtivo] = useState<PedidoConsultaResumo | null>(pedidoInicial);
-  const [autenticado, setAutenticado] = useState(Boolean(pedidoInicial));
-  const [authContacto, setAuthContacto] = useState("");
-  const [authRef, setAuthRef] = useState(pedidoInicial?.referencia ?? "");
-  const [authError, setAuthError] = useState("");
-  const [authLoading, setAuthLoading] = useState(false);
-
-  const [etapa, setEtapa] = useState<EtapaCliente>("DETALHES");
+  const router = useRouter();
+  const [pedidoAtivo] = useState<PedidoConsultaResumo | null>(pedidoInicial);
+  const [etapa, setEtapaState] = useState<EtapaCliente>(etapaInicial);
   const [codigoAtivo, setCodigoAtivo] = useState<ConsultaOpcaoView["codigo"]>(
     pedidoInicial?.codigoOpcao ?? "VN"
   );
   const [estado, setEstado] = useState<EstadoFluxo>("PROVISAO");
   const [mostrarMudancaPnVn, setMostrarMudancaPnVn] = useState(false);
   const [faltaSalaOuImpedimento, setFaltaSalaOuImpedimento] = useState(false);
+
+  function mudarEtapa(nova: EtapaCliente) {
+    setEtapaState(nova);
+    onEtapaChange?.(nova);
+  }
   const [tentativaEmCurso, setTentativaEmCurso] = useState(false);
   const [testeInternoAberto, setTesteInternoAberto] = useState(false);
 
@@ -193,57 +201,13 @@ export default function AreaReservadaConsulta({
   );
   const existeAlgumMeioActivo = meiosVisiveis.some((m) => m.disponivelParaPrioridade);
 
-  async function handleSimularAcesso(e: React.FormEvent) {
-    e.preventDefault();
-    setAuthError("");
-    if (!authContacto.trim() || !authRef.trim()) {
-      setAuthError(
-        "Indique o seu correio electrónico ou telefone e a referência do pedido para ver os detalhes."
-      );
+  async function handleSair() {
+    if (onNovoPedido) {
+      await onNovoPedido();
       return;
     }
-    setAuthLoading(true);
-    try {
-      const response = await fetch("/api/consultas/aceder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ referencia: authRef, contacto: authContacto }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result?.ok !== true || !result?.pedido) {
-        setAuthError(
-          typeof result?.erro === "string"
-            ? result.erro
-            : "Não foi possível validar o acesso com os dados indicados."
-        );
-        return;
-      }
-      const p = result.pedido as PedidoConsultaResumo;
-      setPedidoAtivo(p);
-      setCodigoAtivo(p.codigoOpcao);
-      setEtapa("DETALHES");
-      setAutenticado(true);
-    } catch {
-      setAuthError("Não foi possível validar o acesso neste momento.");
-    } finally {
-      setAuthLoading(false);
-    }
-  }
-
-  function handleEntrarDemonstracao() {
-    setAuthError("");
-    setEtapa("DETALHES");
-    setAutenticado(true);
-  }
-
-  async function handleSair() {
     await fetch("/api/consultas/aceder", { method: "DELETE" }).catch(() => undefined);
-    setAutenticado(false);
-    setPedidoAtivo(null);
-    setEtapa("DETALHES");
-    setAceitaCondicoes(false);
-    setAceitaInicioAntecipado(false);
-    setAcaoPropostaFeedback("");
+    router.push("/marcar-consulta");
   }
 
   function handleConfirmarParaCheckout() {
@@ -255,10 +219,7 @@ export default function AreaReservadaConsulta({
       return;
     }
     setAcaoPropostaFeedback("");
-    setEtapa("CHECKOUT");
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    mudarEtapa("CHECKOUT");
   }
 
   function handleSimularTentativa(canal: "TRANSFERENCIA" | "PRESTADOR") {
@@ -295,86 +256,6 @@ export default function AreaReservadaConsulta({
     setAceitaInicioAntecipado(false);
     setAcaoPropostaFeedback("");
     setConsultaEstadoMsg("");
-  }
-
-  if (!autenticado) {
-    return (
-      <div className="mx-auto max-w-xl">
-        <div className="border border-slate-200 bg-white p-7 md:p-10">
-          <div className="flex items-center gap-3 text-[#172B46]">
-            <Lock size={22} strokeWidth={1.5} className="text-[#B69A62]" />
-            <h2 className="text-xl font-semibold">Aceder aos detalhes da sua consulta</h2>
-          </div>
-
-          <p className="mt-4 text-sm leading-7 text-slate-600">
-            Os honorários e condições da consulta são apresentados apenas em privado. Indique o
-            contacto e a referência recebidos ao preencher o pedido.
-          </p>
-
-          <form onSubmit={handleSimularAcesso} className="mt-7 space-y-5">
-            <label className="block text-sm font-medium text-[#172B46]">
-              Correio electrónico ou telefone utilizado no pedido
-              <input
-                type="text"
-                value={authContacto}
-                onChange={(e) => setAuthContacto(e.target.value)}
-                autoComplete="email"
-                placeholder="nome@exemplo.com ou +258 84..."
-                className="mt-2 h-12 w-full border border-slate-200 bg-white px-4 text-sm text-[#172B46] outline-none focus:border-[#B69A62]"
-              />
-            </label>
-
-            <label className="block text-sm font-medium text-[#172B46]">
-              Referência do pedido
-              <input
-                type="text"
-                value={authRef}
-                onChange={(e) => setAuthRef(e.target.value)}
-                placeholder="Ex.: NH-2026-842190"
-                className="mt-2 h-12 w-full border border-slate-200 bg-white px-4 text-sm text-[#172B46] outline-none focus:border-[#B69A62]"
-              />
-            </label>
-
-            {authError && (
-              <p role="alert" className="text-sm text-red-700">
-                {authError}
-              </p>
-            )}
-
-            <div className="flex flex-col gap-3 pt-2">
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full bg-[#172B46] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-60"
-              >
-                {authLoading ? "A validar..." : "Entrar e ver detalhes"}
-              </button>
-              <Link
-                href="/marcar-consulta"
-                className="inline-flex w-full items-center justify-center border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
-              >
-                Fazer um novo pedido de consulta
-              </Link>
-              <button
-                type="button"
-                onClick={handleEntrarDemonstracao}
-                className="mt-1 text-xs font-medium text-slate-500 underline underline-offset-4 hover:text-[#172B46]"
-              >
-                Ver demonstração da proposta (simulação)
-              </button>
-            </div>
-          </form>
-
-          <p className="mt-6 text-xs leading-6 text-slate-500">
-            Em caso de dúvida, contacte{" "}
-            <a href="mailto:consultas@nhampule.com" className="underline underline-offset-4">
-              consultas@nhampule.com
-            </a>{" "}
-            ou +258 84 448 6666.
-          </p>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -584,13 +465,24 @@ export default function AreaReservadaConsulta({
 
               <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-                  <Link
-                    href="/marcar-consulta"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
-                  >
-                    <ArrowLeft size={13} />
-                    Corrigir pedido
-                  </Link>
+                  {onCorrigirPedido ? (
+                    <button
+                      type="button"
+                      onClick={onCorrigirPedido}
+                      className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                    >
+                      <ArrowLeft size={13} />
+                      Corrigir pedido
+                    </button>
+                  ) : (
+                    <Link
+                      href="/marcar-consulta"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                    >
+                      <ArrowLeft size={13} />
+                      Corrigir pedido
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -618,7 +510,7 @@ export default function AreaReservadaConsulta({
                   onClick={handleSair}
                   className="text-left text-xs font-medium text-slate-400 underline underline-offset-4 hover:text-[#172B46]"
                 >
-                  Sair da área reservada
+                  Novo pedido
                 </button>
               </div>
             </div>
@@ -703,7 +595,7 @@ export default function AreaReservadaConsulta({
             <div className="flex flex-col gap-3 pt-2 sm:flex-row">
               <button
                 type="button"
-                onClick={() => setEtapa("DETALHES")}
+                onClick={() => mudarEtapa("DETALHES")}
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-2 border border-[#172B46] bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
               >
                 <ArrowLeft size={15} />
@@ -720,7 +612,7 @@ export default function AreaReservadaConsulta({
                 onClick={handleSair}
                 className="inline-flex w-full sm:w-auto items-center justify-center px-4 py-3.5 text-xs font-medium text-slate-500 underline underline-offset-4 hover:text-[#172B46] sm:ml-auto"
               >
-                Sair da área reservada
+                Novo pedido
               </button>
             </div>
           </div>

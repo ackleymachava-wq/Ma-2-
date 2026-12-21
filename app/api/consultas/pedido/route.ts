@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import {
   CONSULTA_COOKIE_NAME,
+  CONSULTA_SESSION_COOKIE_NAME,
+  assinarSessaoPedido,
   criarPedidoConsulta,
+  toResumoPublicoPrivado,
 } from "@/lib/consultas/pedidos-store.server";
+import { buildPropostaViewData } from "@/lib/consultas/proposta-view.server";
 import {
   PAGAMENTOS_CONFIG,
   type ConsultaModalidade,
@@ -80,8 +84,11 @@ export async function POST(request: Request) {
     prazoLegal,
   });
 
-  // Nota: não expor valores, meios de pagamento ou prazos de atendimento em público
-  // (artigo 78.º, n.º 3, alínea b, do EOAM e `exibir_valores_e_meios_em_publico: false`).
+  const resumo = toResumoPublicoPrivado(pedido);
+  const proposta = buildPropostaViewData();
+
+  // Os valores, condições e meios só são devolvidos nesta resposta privada pós-envio
+  // (nunca expostos no HTML público inicial de /marcar-consulta).
   const response = NextResponse.json(
     {
       ok: true,
@@ -89,6 +96,8 @@ export async function POST(request: Request) {
       referencia: pedido.referencia,
       alertaUrgencia: pedido.alertaUrgencia,
       mensagem,
+      pedido: resumo,
+      proposta,
     },
     { status: 201 }
   );
@@ -103,6 +112,14 @@ export async function POST(request: Request) {
     secure: isHttps,
     path: "/",
     maxAge: 60 * 60 * 24, // 24 horas em simulação
+  });
+
+  response.cookies.set(CONSULTA_SESSION_COOKIE_NAME, assinarSessaoPedido(resumo), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 60 * 60 * 24,
   });
 
   return response;

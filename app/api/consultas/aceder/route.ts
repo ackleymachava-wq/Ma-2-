@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import {
   CONSULTA_COOKIE_NAME,
+  CONSULTA_SESSION_COOKIE_NAME,
+  assinarSessaoPedido,
   autenticarPedidoPorContacto,
 } from "@/lib/consultas/pedidos-store.server";
 
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        erro: "Não foi possível validar a referência com o contacto indicado. Pode usar o modo de demonstração abaixo.",
+        erro: "Não foi possível validar a referência com o contacto indicado.",
       },
       { status: 401 }
     );
@@ -51,6 +53,13 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 24,
   });
+  response.cookies.set(CONSULTA_SESSION_COOKIE_NAME, assinarSessaoPedido(pedido), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 60 * 60 * 24,
+  });
   return response;
 }
 
@@ -61,6 +70,13 @@ export async function DELETE(request: Request) {
 
   const response = NextResponse.json({ ok: true }, { status: 200 });
   response.cookies.set(CONSULTA_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 0,
+  });
+  response.cookies.set(CONSULTA_SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
     secure: isHttps,

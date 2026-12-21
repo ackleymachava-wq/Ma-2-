@@ -3,8 +3,16 @@ import { FormEvent, ReactNode, useRef, useState } from "react";
 import { Building2, CalendarDays, Clock3, FileText, Mail, MessageSquare, Phone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { PedidoConsultaResumo } from "@/components/consultas/area-reservada-consulta";
+import type { PropostaViewData } from "@/components/consultas/consulta-fluxo";
 
 export type RequestFormKind = "consulta" | "diligencia" | "institucional" | "contacto";
+
+export type ConsultaCriadaPayload = {
+  pedido: PedidoConsultaResumo;
+  proposta: PropostaViewData;
+  valoresFormulario: Record<string, string>;
+};
 
 type ContactValues = { nome: string; email: string; telefone: string };
 
@@ -26,7 +34,15 @@ function FieldIcon({ type }: { type: FieldIconType }) {
   return <Icon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#B69A62]" strokeWidth={1.4} />;
 }
 
-export default function RequestForm({ kind }: { kind: RequestFormKind }) {
+export default function RequestForm({
+  kind,
+  defaultValues,
+  onConsultaCriada,
+}: {
+  kind: RequestFormKind;
+  defaultValues?: Record<string, string>;
+  onConsultaCriada?: (payload: ConsultaCriadaPayload) => void;
+}) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -96,6 +112,18 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
               ? result.erro
               : `Não foi possível confirmar o envio. Os dados preenchidos foram mantidos para que possa rever ou contactar directamente o escritório:\n\n${recipient} · +258 84 448 6666`
           );
+          return;
+        }
+        if (onConsultaCriada && result?.pedido && result?.proposta) {
+          const valoresFormulario: Record<string, string> = {};
+          for (const [k, v] of data.entries()) {
+            valoresFormulario[k] = String(v);
+          }
+          onConsultaCriada({
+            pedido: result.pedido as PedidoConsultaResumo,
+            proposta: result.proposta as PropostaViewData,
+            valoresFormulario,
+          });
           return;
         }
         setReference(String(result.referencia || ""));
@@ -206,7 +234,7 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
 
   return (
     <>
-      {kind !== "institucional" && (
+      {kind !== "institucional" && kind !== "consulta" && (
         <button type="button" onClick={scrollToForm} className="mx-auto mb-8 flex flex-col items-center gap-2 text-[#172B46]" aria-label="Role para baixo até ao formulário">
           <svg className="h-12 w-12 text-[#B69A62] motion-safe:animate-[scrollHint_2.2s_ease-in-out_infinite]" viewBox="0 0 48 48" fill="none" aria-hidden="true">
             <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.3" />
@@ -241,20 +269,20 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           {kind === "consulta" ? <>
-            <div className="sm:col-span-2 scroll-mt-24" id="primeiro-campo">{field("Tema breve *", "document", <textarea required name="tema" rows={4} className="resize-y" placeholder="Indique o tema geral em poucas palavras, sem documentos nem dados de terceiros." />)}</div>
-            {contactFields()}
-            {field("Como prefere ser atendido? *", "message", <select required name="atendimento" defaultValue="VIDEO"><option value="VIDEO">Por videoconferência</option><option value="PRESENCIAL">Presencialmente em Maputo</option></select>)}
-            {field("Qual é a prioridade? *", "clock", <select required name="prioridade" defaultValue="NORMAL"><option value="NORMAL">Normal</option><option value="URGENTE">Urgente</option></select>)}
+            <div className="sm:col-span-2 scroll-mt-24" id="primeiro-campo">{field("Tema breve *", "document", <textarea required name="tema" rows={4} defaultValue={defaultValues?.tema} className="resize-y" placeholder="Indique o tema geral em poucas palavras, sem documentos nem dados de terceiros." />)}</div>
+            {contactFields({ nome: defaultValues?.nome, email: defaultValues?.email, telefone: defaultValues?.telefone })}
+            {field("Como prefere ser atendido? *", "message", <select required name="atendimento" defaultValue={defaultValues?.atendimento || "VIDEO"}><option value="VIDEO">Por videoconferência</option><option value="PRESENCIAL">Presencialmente em Maputo</option></select>)}
+            {field("Qual é a prioridade? *", "clock", <select required name="prioridade" defaultValue={defaultValues?.prioridade || "NORMAL"}><option value="NORMAL">Normal</option><option value="URGENTE">Urgente</option></select>)}
             <div className="sm:col-span-2">
               <label className="field">Quando está disponível?</label>
               <div className="grid gap-5 sm:grid-cols-2">
-                <div>{field("Data preferida", "calendar", <input type="date" name="data" />)}</div>
-                <div>{field("Período preferido", "clock", <select name="periodo"><option>Manhã</option><option>Tarde</option><option>Horário a combinar</option></select>)}</div>
+                <div>{field("Data preferida", "calendar", <input type="date" name="data" defaultValue={defaultValues?.data} />)}</div>
+                <div>{field("Período preferido", "clock", <select name="periodo" defaultValue={defaultValues?.periodo || "Manhã"}><option>Manhã</option><option>Tarde</option><option>Horário a combinar</option></select>)}</div>
               </div>
               <p className="mt-3 text-sm text-slate-600">As horas indicadas correspondem à hora de Maputo.</p>
             </div>
             <div className="sm:col-span-2">
-              {field("Eventual prazo legal (se existir)", "calendar", <input type="date" name="prazo_legal" />)}
+              {field("Eventual prazo legal (se existir)", "calendar", <input type="date" name="prazo_legal" defaultValue={defaultValues?.prazo_legal} />)}
               <p className="mt-2 text-sm text-slate-600">A indicação de urgência ou de prazo legal serve apenas para alertar o escritório. O envio do pedido não suspende prazos legais.</p>
             </div>
             <div className="sm:col-span-2 text-sm leading-7 text-slate-600">

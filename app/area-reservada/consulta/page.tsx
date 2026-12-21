@@ -1,23 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { ServicePageLayout } from "@/components/pages/service-page-layout";
-import AreaReservadaConsulta, {
-  type ConsultaOpcaoView,
-  type MudancaExemploView,
-} from "@/components/consultas/area-reservada-consulta";
-import {
-  PAGAMENTOS_CONFIG,
-  calcularPagamentoConsulta,
-  formatarCentavosParaMT,
-  listarMeiosParaPrioridade,
-  type ConsultaCaso,
-} from "@/lib/consultas/pagamentos-regras";
+import ConsultaFluxo from "@/components/consultas/consulta-fluxo";
 import {
   CONSULTA_COOKIE_NAME,
+  CONSULTA_SESSION_COOKIE_NAME,
+  lerSessaoPedido,
   obterPedidoPorReferencia,
 } from "@/lib/consultas/pedidos-store.server";
+import { buildPropostaViewData } from "@/lib/consultas/proposta-view.server";
 
 export const metadata: Metadata = {
   title: "Área Reservada — Consulta e Pagamento | NHAMPULE",
@@ -28,74 +22,26 @@ export const metadata: Metadata = {
   },
 };
 
-function buildViewProps() {
-  const opcoes: ConsultaOpcaoView[] = (PAGAMENTOS_CONFIG.casos as ConsultaCaso[]).map((caso) => {
-    const limite = calcularPagamentoConsulta({
-      honorarios_aprovados_centavos: caso.honorarios_sugeridos_centavos,
-      provisao_confirmada_centavos: 0,
-    }).limite_provisao_centavos;
-    const calc = calcularPagamentoConsulta({
-      honorarios_aprovados_centavos: caso.honorarios_sugeridos_centavos,
-      provisao_confirmada_centavos: limite,
-    });
-    const meios = listarMeiosParaPrioridade(caso.prioridade).map((m) => ({
-      codigo: m.codigo,
-      nome: m.nome,
-      activo: m.activo,
-      aptoParaUrgente: m.apto_para_urgente,
-      disponivelParaPrioridade: m.disponivel_para_prioridade,
-      motivoIndisponibilidade: m.motivo_indisponibilidade,
-    }));
-
-    return {
-      codigo: caso.codigo,
-      modalidade: caso.modalidade,
-      modalidadeLabel: caso.modalidade === "VIDEO" ? "Vídeo" : "Presencial",
-      prioridade: caso.prioridade,
-      prioridadeLabel: caso.prioridade === "NORMAL" ? "Normal" : "Urgente",
-      prazoHorasCorridas: caso.prazo_horas_corridas,
-      honorariosCentavos: caso.honorarios_sugeridos_centavos,
-      limiteProvisaoCentavos: calc.limite_provisao_centavos,
-      provisaoSugeridaCentavos: limite,
-      saldoSugeridoCentavos: calc.saldo_centavos,
-      honorariosFmt: formatarCentavosParaMT(caso.honorarios_sugeridos_centavos),
-      provisaoFmt: formatarCentavosParaMT(limite),
-      saldoFmt: formatarCentavosParaMT(calc.saldo_centavos),
-      meios,
-    };
-  });
-
-  const mudancaCalc = calcularPagamentoConsulta({
-    honorarios_aprovados_centavos: 700000,
-    provisao_confirmada_centavos: 450000,
-  });
-
-  const mudancaExemplo: MudancaExemploView = {
-    anterior: "PN",
-    novo: "VN",
-    honorariosFmt: formatarCentavosParaMT(700000),
-    provisaoAnteriorFmt: formatarCentavosParaMT(450000),
-    limiteNovoFmt: formatarCentavosParaMT(mudancaCalc.limite_provisao_centavos),
-    devolverAntesFmt: formatarCentavosParaMT(mudancaCalc.devolver_antes_da_consulta_centavos),
-    saldoFinalFmt: formatarCentavosParaMT(mudancaCalc.saldo_centavos),
-  };
-
-  return { opcoes, mudancaExemplo };
-}
-
 async function AreaReservadaConsultaLoader() {
   const cookieStore = await cookies();
+  const sessaoToken = cookieStore.get(CONSULTA_SESSION_COOKIE_NAME)?.value ?? "";
   const refCookie = cookieStore.get(CONSULTA_COOKIE_NAME)?.value ?? "";
-  const pedidoInicial = refCookie ? obterPedidoPorReferencia(refCookie) : null;
-  const { opcoes, mudancaExemplo } = buildViewProps();
+  const pedidoInicial =
+    (sessaoToken ? lerSessaoPedido(sessaoToken) : null) ??
+    (refCookie ? obterPedidoPorReferencia(refCookie) : null);
+
+  // Sem pedido reconhecido automaticamente, segue directamente para /marcar-consulta
+  // (sem ecrã de bloqueio a pedir email e referência).
+  if (!pedidoInicial) {
+    redirect("/marcar-consulta");
+  }
+
+  const proposta = buildPropostaViewData();
 
   return (
-    <AreaReservadaConsulta
-      opcoes={opcoes}
-      mudancaExemplo={mudancaExemplo}
-      duracaoMaximaMinutos={PAGAMENTOS_CONFIG.regras.duracao_maxima_minutos}
-      prestadorPrevisto={PAGAMENTOS_CONFIG.canais.PAGINA_DO_PRESTADOR.prestador_previsto}
+    <ConsultaFluxo
       pedidoInicial={pedidoInicial}
+      propostaInicial={proposta}
     />
   );
 }
@@ -109,16 +55,18 @@ export default function AreaReservadaConsultaPage() {
       description="Consulte os honorários, prazos e condições da sua opção de atendimento. Depois de confirmar, seguirá para o checkout."
       icon={<Lock size={54} strokeWidth={1} />}
     >
-      <section className="px-6 py-20 md:px-10">
-        <Suspense
-          fallback={
-            <div className="mx-auto max-w-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
-              A carregar área reservada...
-            </div>
-          }
-        >
-          <AreaReservadaConsultaLoader />
-        </Suspense>
+      <section className="px-6 py-12 md:px-10 md:py-16">
+        <div className="mx-auto max-w-4xl">
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-3xl bg-white p-8 text-sm text-slate-600">
+                A carregar detalhes da consulta...
+              </div>
+            }
+          >
+            <AreaReservadaConsultaLoader />
+          </Suspense>
+        </div>
       </section>
     </ServicePageLayout>
   );
