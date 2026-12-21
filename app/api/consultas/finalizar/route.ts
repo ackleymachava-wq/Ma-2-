@@ -11,7 +11,18 @@ import {
 import { obterPedidoCompletoPorReferencia } from "@/lib/consultas/pedidos-store.server";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DEFAULT_DESTINO = "consultas@nhampule.com";
+const DEFAULT_CONTACTO_PUBLICO = "consultas@nhampule.com";
+const DEFAULT_DESTINATARIOS = ["ackleymachava@gmail.com", "nhampule@me.com"];
+
+function obterDestinatarios(): string[] {
+  const raw = process.env.CONSULTAS_TO_EMAIL?.trim();
+  if (!raw) return DEFAULT_DESTINATARIOS;
+  const parsed = raw
+    .split(/[,;\s]+/)
+    .map((item) => item.trim())
+    .filter((item) => EMAIL_RE.test(item));
+  return parsed.length > 0 ? Array.from(new Set(parsed)) : DEFAULT_DESTINATARIOS;
+}
 
 function escapeHtml(valor: string): string {
   return valor
@@ -162,7 +173,7 @@ function construirEmail(dados: {
 }
 
 async function enviarViaResend(params: {
-  to: string;
+  to: string[];
   replyTo?: string;
   subject: string;
   text: string;
@@ -187,7 +198,7 @@ async function enviarViaResend(params: {
       signal: controller.signal,
       body: JSON.stringify({
         from,
-        to: [params.to],
+        to: params.to,
         reply_to: params.replyTo || undefined,
         subject: params.subject,
         text: params.text,
@@ -206,7 +217,7 @@ async function enviarViaResend(params: {
 }
 
 async function enviarViaSmtp(params: {
-  to: string;
+  to: string[];
   replyTo?: string;
   subject: string;
   text: string;
@@ -232,7 +243,7 @@ async function enviarViaSmtp(params: {
     });
     await transporter.sendMail({
       from,
-      to: params.to,
+      to: params.to.join(", "),
       replyTo: params.replyTo || undefined,
       subject: params.subject,
       text: params.text,
@@ -245,7 +256,7 @@ async function enviarViaSmtp(params: {
 }
 
 async function enviarViaFormSubmit(params: {
-  to: string;
+  to: string[];
   replyTo?: string;
   subject: string;
   payload: Record<string, string>;
@@ -254,10 +265,13 @@ async function enviarViaFormSubmit(params: {
     return { ok: false, detail: "formsubmit_disabled" };
   }
 
+  const [primary, ...ccList] = params.to;
+  if (!primary) return { ok: false, detail: "formsubmit_no_recipient" };
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(params.to)}`, {
+    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(primary)}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -268,6 +282,7 @@ async function enviarViaFormSubmit(params: {
         ...params.payload,
         _subject: params.subject,
         _replyto: params.replyTo || undefined,
+        _cc: ccList.length > 0 ? ccList.join(",") : undefined,
         _template: "table",
         _captcha: "false",
       }),
@@ -378,7 +393,7 @@ export async function POST(request: Request) {
     timeStyle: "short",
   }).format(new Date());
 
-  const destino = process.env.CONSULTAS_TO_EMAIL?.trim() || DEFAULT_DESTINO;
+  const destinatarios = obterDestinatarios();
   const emailMsg = construirEmail({
     referencia,
     codigoOpcao: caso.codigo,
@@ -415,7 +430,7 @@ export async function POST(request: Request) {
 
   if (hasResend) {
     const r = await enviarViaResend({
-      to: destino,
+      to: destinatarios,
       replyTo: email || undefined,
       subject: emailMsg.subject,
       text: emailMsg.text,
@@ -429,7 +444,7 @@ export async function POST(request: Request) {
 
   if (!enviado && hasSmtp) {
     const r = await enviarViaSmtp({
-      to: destino,
+      to: destinatarios,
       replyTo: email || undefined,
       subject: emailMsg.subject,
       text: emailMsg.text,
@@ -443,7 +458,7 @@ export async function POST(request: Request) {
 
   if (!enviado) {
     const r = await enviarViaFormSubmit({
-      to: destino,
+      to: destinatarios,
       replyTo: email || undefined,
       subject: emailMsg.subject,
       payload: {
@@ -482,8 +497,8 @@ export async function POST(request: Request) {
       {
         ok: false,
         erro: semProvedor
-          ? `Não foi possível enviar o pedido automaticamente neste momento. Os dados preenchidos foram mantidos para que possa tentar novamente ou contactar directamente ${destino} · +258 84 448 6666.`
-          : `O envio automático falhou temporariamente. Os dados preenchidos foram mantidos; por favor, tente novamente ou contacte directamente ${destino} · +258 84 448 6666.`,
+          ? `Não foi possível enviar o pedido automaticamente neste momento. Os dados preenchidos foram mantidos para que possa tentar novamente ou contactar directamente ${DEFAULT_CONTACTO_PUBLICO} · +258 84 448 6666.`
+          : `O envio automático falhou temporariamente. Os dados preenchidos foram mantidos; por favor, tente novamente ou contacte directamente ${DEFAULT_CONTACTO_PUBLICO} · +258 84 448 6666.`,
       },
       { status: 502 }
     );
@@ -493,9 +508,9 @@ export async function POST(request: Request) {
     {
       ok: true,
       referencia,
-      destino,
+      destino: DEFAULT_CONTACTO_PUBLICO,
       canal,
-      mensagem: `O seu pedido ${referencia} foi finalizado e enviado automaticamente para ${destino}.`,
+      mensagem: `O seu pedido ${referencia} foi finalizado e enviado automaticamente para ${DEFAULT_CONTACTO_PUBLICO}.`,
     },
     { status: 200 }
   );
