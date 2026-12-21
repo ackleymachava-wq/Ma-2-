@@ -89,6 +89,7 @@ export default function ConsultaFluxo({
           duracaoMaximaMinutos={proposta.duracaoMaximaMinutos}
           prestadorPrevisto={proposta.prestadorPrevisto}
           pedidoInicial={pedido}
+          dadosFormulario={formValues}
           etapaInicial={etapaProposta}
           onEtapaChange={setEtapaProposta}
           onCorrigirPedido={handleCorrigirPedido}

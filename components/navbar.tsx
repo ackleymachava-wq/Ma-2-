@@ -2,26 +2,27 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import {
-  ArrowUpRight,
+  BriefcaseBusiness,
+  Building2,
   ChevronDown,
+  Home,
+  Mail,
   Menu,
-  MessageCircle,
+  Newspaper,
+  Scale,
+  Users,
 } from "lucide-react"
 
 import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  NavigationMenuTrigger,
-  navigationMenuTriggerStyle,
-} from "@/components/ui/navigation-menu"
+  LiquidGlassSpotlightNavigation,
+  type SpotlightItem,
+} from "@/components/ui/liquid-glass-spotlight-navigation"
 import Image from "next/image"
 import { Button } from "./ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet"
-import { useState } from "react"
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react"
 
 const components: { title: string; href: string; description: string }[] = [
   {
@@ -135,16 +136,104 @@ const mainLinks = [
   { name: "Contactos", href: "/#contactos" },
 ];
 
-export default function Navbar() {
+const spotlightPrimaryItems: SpotlightItem[] = [
+  { id: "inicio", label: "Início", href: "/#inicio", icon: <Home /> },
+  { id: "advocacia", label: "Advocacia", href: "/#advocacia", icon: <Scale /> },
+  { id: "areas", label: "Áreas", href: "/areas-de-actuacao", icon: <BriefcaseBusiness /> },
+  { id: "empresas", label: "Empresas", href: "/#empresas", icon: <Building2 /> },
+  { id: "sobre", label: "Sobre Nós", href: "/#sobre", icon: <Users /> },
+  { id: "noticias", label: "Notícias", href: "/#noticias", icon: <Newspaper /> },
+];
 
+const spotlightSecondaryItems: SpotlightItem[] = [
+  { id: "contactos", label: "Contactos", href: "/#contactos", icon: <Mail /> },
+];
+
+const spotlightThemeVars = {
+  "--lgs-light": "#ffffff",
+  "--lgs-shade": "#0b1626",
+} as CSSProperties;
+
+const HOME_SECTION_IDS = ["inicio", "advocacia", "empresas", "sobre", "noticias", "contactos"] as const;
+
+export default function Navbar() {
+  const pathname = usePathname();
+  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [activeHomeSection, setActiveHomeSection] = useState<string>("inicio");
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (pathname !== "/") return;
+    const elements = HOME_SECTION_IDS
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target.id) {
+          setActiveHomeSection(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.25, 0.5] }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [pathname]);
+
+  const activeId =
+    pathname === "/"
+      ? activeHomeSection
+      : pathname?.startsWith("/areas-de-actuacao")
+        ? "areas"
+        : pathname?.startsWith("/noticias")
+          ? "noticias"
+          : pathname?.startsWith("/sobre")
+            ? "sobre"
+            : pathname?.startsWith("/contacto")
+              ? "contactos"
+              : pathname?.startsWith("/empresa")
+                ? "empresas"
+                : pathname?.startsWith("/advocacia")
+                  ? "advocacia"
+                  : undefined;
+
+  const handleDesktopNavigate = (item: SpotlightItem, event: MouseEvent<HTMLAnchorElement>) => {
+    if (item.href.startsWith("/#")) {
+      const targetId = item.href.slice(2);
+      if (pathname === "/") {
+        event.preventDefault();
+        setActiveHomeSection(targetId);
+        document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+        window.history.replaceState(null, "", `#${targetId}`);
+      } else {
+        event.preventDefault();
+        setActiveHomeSection(targetId);
+        router.push(item.href);
+      }
+      return;
+    }
+    event.preventDefault();
+    router.push(item.href);
+  };
 
   return (
-    <div className="grid grid-cols-3 lg:flex items-center justify-between h-17 sticky top-0 left-0 border-b border-zinc-100 px-4 lg:px-10 bg-white z-50">
-      <div className="flex items-center gap-6 lg:gap-15">
-        <Link href="/">
+    <header className="grid grid-cols-3 lg:flex items-center justify-between gap-4 h-17 lg:h-[76px] sticky top-0 left-0 border-b border-zinc-100/90 px-4 lg:px-8 xl:px-10 bg-white/92 backdrop-blur-md z-50">
+      <div className="flex items-center shrink-0">
+        <Link href="/" aria-label="NHAMPULE Início">
           <Image
             className="w-9 h-auto object-cover"
             src="/nhampule-logo.png"
@@ -155,31 +244,33 @@ export default function Navbar() {
             priority
           />
         </Link>
-        <NavigationMenu className="hidden lg:flex">
-          <NavigationMenuList className="text-lg text-[#172B46]">
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#inicio">Início</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#advocacia">Advocacia e Solicitadoria</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/areas-de-actuacao">Áreas de Actuação</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#empresas">Empresas e Banca</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#sobre">Sobre Nós</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#noticias">Notícias</Link>} />
-            </NavigationMenuItem>
-            <NavigationMenuItem className="hover:text-[#C8AD79]">
-              <NavigationMenuLink className={navigationMenuTriggerStyle()} render={<Link href="/#contactos">Contactos</Link>} />
-            </NavigationMenuItem>
-          </NavigationMenuList>
-        </NavigationMenu>
+      </div>
+
+      {/* Navegação desktop — Liquid Glass Spotlight (azul do tema do site) */}
+      <div className="hidden lg:flex flex-1 min-w-0 items-center justify-center px-2">
+        <LiquidGlassSpotlightNavigation
+          items={spotlightPrimaryItems}
+          secondaryItems={spotlightSecondaryItems}
+          activeId={activeId}
+          label="Navegação principal"
+          align="center"
+          labels="auto"
+          theme="dark"
+          accent="#7EB6FF"
+          beam="#CFE4FF"
+          beamStrength={1}
+          followPointer
+          glass={{
+            tint: "#172B46",
+            blur: 10,
+            opacity: 0.9,
+            saturation: 1.45,
+            edge: 0.95,
+            distortion: 14,
+          }}
+          style={spotlightThemeVars}
+          onNavigate={handleDesktopNavigate}
+        />
       </div>
 
       {/* Navegação mobile */}
@@ -349,22 +440,6 @@ export default function Navbar() {
       </div>
 
 
-    </div>
-  )
-}
-
-function ListItem({
-  title,
-  children,
-  href,
-  ...props
-}: React.ComponentPropsWithoutRef<"li"> & { href: string }) {
-  return (
-    <li {...props}>
-      <NavigationMenuLink render={<Link href={href}><div className="flex flex-col gap-1 text-sm">
-        <div className="leading-none font-medium">{title}</div>
-        <div className="line-clamp-2 text-muted-foreground">{children}</div>
-      </div></Link>} />
-    </li>
+    </header>
   )
 }

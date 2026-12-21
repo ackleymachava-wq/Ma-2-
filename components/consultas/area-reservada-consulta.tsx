@@ -87,6 +87,7 @@ type Props = {
   duracaoMaximaMinutos: number;
   prestadorPrevisto: string;
   pedidoInicial?: PedidoConsultaResumo | null;
+  dadosFormulario?: Record<string, string>;
   etapaInicial?: EtapaCliente;
   onEtapaChange?: (etapa: EtapaCliente) => void;
   onCorrigirPedido?: () => void;
@@ -144,6 +145,7 @@ export default function AreaReservadaConsulta({
   duracaoMaximaMinutos,
   prestadorPrevisto,
   pedidoInicial = null,
+  dadosFormulario = {},
   etapaInicial = "DETALHES",
   onEtapaChange,
   onCorrigirPedido,
@@ -165,6 +167,10 @@ export default function AreaReservadaConsulta({
   }
   const [tentativaEmCurso, setTentativaEmCurso] = useState(false);
   const [testeInternoAberto, setTesteInternoAberto] = useState(false);
+  const [finalizando, setFinalizando] = useState(false);
+  const [finalizadoMsg, setFinalizadoMsg] = useState("");
+  const [finalizadoErro, setFinalizadoErro] = useState("");
+  const [finalizadoDestino, setFinalizadoDestino] = useState("consultas@nhampule.com");
 
   // Duas caixas de aceitação separadas e desmarcadas por defeito
   const [aceitaCondicoes, setAceitaCondicoes] = useState(false);
@@ -172,6 +178,56 @@ export default function AreaReservadaConsulta({
   const [exigeRegimeConsumo, setExigeRegimeConsumo] = useState(true);
   const [acaoPropostaFeedback, setAcaoPropostaFeedback] = useState("");
   const [consultaEstadoMsg, setConsultaEstadoMsg] = useState("");
+
+  async function handleFinalizarPedido() {
+    if (finalizando || finalizadoMsg) return;
+    setFinalizadoErro("");
+    setFinalizando(true);
+    try {
+      const response = await fetch("/api/consultas/finalizar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          referencia: referenciaFase,
+          nome: dadosFormulario.nome || "",
+          email: dadosFormulario.email || "",
+          telefone: dadosFormulario.telefone || "",
+          tema: dadosFormulario.tema || "",
+          atendimento: opcao.modalidade,
+          prioridade: opcao.prioridade,
+          data: dadosFormulario.data || pedidoAtivo?.dataPreferida || "",
+          periodo: dadosFormulario.periodo || pedidoAtivo?.periodoPreferido || "",
+          prazo_legal: dadosFormulario.prazo_legal || pedidoAtivo?.prazoLegal || "",
+          aceitaCondicoes,
+          aceitaInicioAntecipado,
+          exigeRegimeConsumo,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.ok !== true) {
+        setFinalizadoErro(
+          typeof result?.erro === "string"
+            ? result.erro
+            : "Não foi possível enviar o pedido automaticamente neste momento. Os seus dados foram mantidos; por favor, tente novamente ou contacte consultas@nhampule.com · +258 84 448 6666."
+        );
+        return;
+      }
+      if (typeof result.destino === "string" && result.destino) {
+        setFinalizadoDestino(result.destino);
+      }
+      setFinalizadoMsg(
+        typeof result.mensagem === "string"
+          ? result.mensagem
+          : `O seu pedido ${referenciaFase} foi finalizado e enviado automaticamente para consultas@nhampule.com.`
+      );
+    } catch {
+      setFinalizadoErro(
+        "Não foi possível enviar o pedido automaticamente neste momento. Os seus dados foram mantidos; por favor, tente novamente ou contacte consultas@nhampule.com · +258 84 448 6666."
+      );
+    } finally {
+      setFinalizando(false);
+    }
+  }
 
   const opcao = opcoes.find((o) => o.codigo === codigoAtivo) ?? opcoes[0];
   const isUrgente = opcao.prioridade === "URGENTE";
@@ -517,104 +573,230 @@ export default function AreaReservadaConsulta({
           </div>
         )}
 
-        {/* PASSO 3 — CHECKOUT (placeholder limpo; integração debito.co.mz será criada depois) */}
+        {/* PASSO 3 — CHECKOUT (envio automático por email para consultas@nhampule.com) */}
         {etapa === "CHECKOUT" && (
           <div className="mt-7 space-y-6">
-            <div className="border-b border-slate-100 pb-5">
-              <div className="flex items-center gap-2 text-emerald-700">
-                <CheckCircle2 size={18} />
-                <p className="text-xs font-semibold uppercase tracking-[0.16em]">
-                  Detalhes confirmados
-                </p>
-              </div>
-              <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
-                Checkout em preparação
-              </h2>
-              <p className="mt-2 text-sm leading-7 text-slate-600">
-                A página final de pagamento será criada e activada numa próxima etapa. Nenhuma
-                cobrança foi efectuada agora.
-              </p>
-            </div>
+            {finalizadoMsg ? (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-5">
+                  <div className="flex items-center gap-2 text-emerald-700">
+                    <CheckCircle2 size={20} />
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+                      Pedido finalizado
+                    </p>
+                  </div>
+                  <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
+                    Pedido enviado automaticamente
+                  </h2>
+                  <p className="mt-2 text-sm leading-7 text-slate-600">{finalizadoMsg}</p>
+                </div>
 
-            <dl className="grid gap-4 bg-[#F8F8F6] p-5 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-500">Referência</dt>
-                <dd className="mt-1 font-semibold text-[#172B46]">{referenciaFase}</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-500">Consulta</dt>
-                <dd className="mt-1 font-semibold text-[#172B46]">
-                  {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-500">
-                  Provisão prevista
-                </dt>
-                <dd className="mt-1 font-semibold text-[#A58A55]">{opcao.provisaoFmt} MT</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wider text-slate-500">
-                  Saldo após a consulta
-                </dt>
-                <dd className="mt-1 font-semibold text-[#172B46]">{opcao.saldoFmt} MT</dd>
-              </div>
-            </dl>
+                <dl className="grid gap-4 bg-[#F8F8F6] p-5 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">Referência</dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">{referenciaFase}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">Destino</dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">{finalizadoDestino}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">Consulta</dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">
+                      {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">
+                      Provisão prevista
+                    </dt>
+                    <dd className="mt-1 font-semibold text-[#A58A55]">{opcao.provisaoFmt} MT</dd>
+                  </div>
+                </dl>
 
-            <div className="border border-slate-200 p-5 text-sm leading-7 text-slate-600">
-              <p className="font-semibold text-[#172B46]">Meios previstos para o checkout</p>
-              <p className="mt-2">
-                Transferência bancária e página segura de <strong>{prestadorPrevisto}</strong>{" "}
-                (M-Pesa, e-Mola e Visa/Mastercard) — apenas após adesão, testes e autorização do
-                escritório.
-              </p>
-              {isUrgente && (
-                <p className="mt-3 border-l-2 border-amber-400 pl-3 text-xs leading-6 text-amber-900">
-                  Para consultas urgentes, apenas meios com confirmação garantida dentro da validade
-                  da vaga poderão ser apresentados no checkout.
+                <p className="border-l-2 border-[#B69A62] pl-4 text-sm leading-7 text-slate-600">
+                  O escritório irá verificar a agenda, eventuais conflitos
+                  {opcao.modalidade === "PRESENCIAL" ? " e a disponibilidade da sala" : ""} antes de
+                  confirmar a consulta e combinar os próximos passos em privado. O envio do pedido
+                  não suspende prazos legais.
                 </p>
-              )}
-            </div>
 
-            <div className="flex gap-3 border-l-2 border-[#B69A62] bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-600">
-              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
-              <div>
-                <p>
-                  <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a
-                  palavra-passe ou códigos de confirmação. Se receber instruções de pagamento
-                  diferentes das acordadas, suspenda a operação e confirme por um contacto do
-                  escritório que já conheça.
-                </p>
-                <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                  <Mail size={13} />
-                  Ajuda: consultas@nhampule.com · +258 84 448 6666
-                </p>
+                <div className="flex gap-3 border-l-2 border-[#B69A62] bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-600">
+                  <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
+                  <p>
+                    <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a
+                    palavra-passe ou códigos de confirmação. Se receber instruções de pagamento
+                    diferentes das acordadas, suspenda a operação e confirme por um contacto do
+                    escritório que já conheça.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+                  <Link
+                    href="/"
+                    className="inline-flex w-full sm:w-auto items-center justify-center bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+                  >
+                    Voltar à página inicial
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleSair}
+                    className="inline-flex w-full sm:w-auto items-center justify-center border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
+                  >
+                    Novo pedido
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="border-b border-slate-100 pb-5">
+                  <div className="flex items-center gap-2 text-emerald-700">
+                    <CheckCircle2 size={18} />
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+                      Detalhes confirmados
+                    </p>
+                  </div>
+                  <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
+                    Finalizar pedido de consulta
+                  </h2>
+                  <p className="mt-2 text-sm leading-7 text-slate-600">
+                    Ao finalizar, todos os campos preenchidos e os detalhes desta proposta serão
+                    enviados automaticamente para <strong>consultas@nhampule.com</strong>, sem
+                    precisar abrir o seu email.
+                  </p>
+                </div>
 
-            <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => mudarEtapa("DETALHES")}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 border border-[#172B46] bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
-              >
-                <ArrowLeft size={15} />
-                Voltar aos detalhes
-              </button>
-              <Link
-                href="/"
-                className="inline-flex w-full sm:w-auto items-center justify-center bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
-              >
-                Voltar à página inicial
-              </Link>
-              <button
-                type="button"
-                onClick={handleSair}
-                className="inline-flex w-full sm:w-auto items-center justify-center px-4 py-3.5 text-xs font-medium text-slate-500 underline underline-offset-4 hover:text-[#172B46] sm:ml-auto"
-              >
-                Novo pedido
-              </button>
-            </div>
+                <dl className="grid gap-4 bg-[#F8F8F6] p-5 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">Referência</dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">{referenciaFase}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">Consulta</dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">
+                      {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">
+                      Honorários totais
+                    </dt>
+                    <dd className="mt-1 font-semibold text-[#172B46]">
+                      {opcao.honorariosFmt} MT
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wider text-slate-500">
+                      Provisão prevista / Saldo
+                    </dt>
+                    <dd className="mt-1 font-semibold text-[#A58A55]">
+                      {opcao.provisaoFmt} MT{" "}
+                      <span className="font-normal text-slate-500">
+                        · Saldo {opcao.saldoFmt} MT
+                      </span>
+                    </dd>
+                  </div>
+                  {dadosFormulario.nome && (
+                    <div>
+                      <dt className="text-xs uppercase tracking-wider text-slate-500">Nome</dt>
+                      <dd className="mt-1 font-medium text-[#172B46]">{dadosFormulario.nome}</dd>
+                    </div>
+                  )}
+                  {(dadosFormulario.email || dadosFormulario.telefone) && (
+                    <div>
+                      <dt className="text-xs uppercase tracking-wider text-slate-500">Contacto</dt>
+                      <dd className="mt-1 font-medium text-[#172B46]">
+                        {[dadosFormulario.email, dadosFormulario.telefone]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </dd>
+                    </div>
+                  )}
+                  {(dadosFormulario.data || pedidoAtivo?.dataPreferida) && (
+                    <div>
+                      <dt className="text-xs uppercase tracking-wider text-slate-500">
+                        Disponibilidade
+                      </dt>
+                      <dd className="mt-1 font-medium text-[#172B46]">{dataHoraProposta}</dd>
+                    </div>
+                  )}
+                  {(dadosFormulario.prazo_legal || pedidoAtivo?.prazoLegal) && (
+                    <div>
+                      <dt className="text-xs uppercase tracking-wider text-slate-500">
+                        Prazo legal indicado
+                      </dt>
+                      <dd className="mt-1 font-medium text-[#172B46]">
+                        {dadosFormulario.prazo_legal || pedidoAtivo?.prazoLegal}
+                      </dd>
+                    </div>
+                  )}
+                  {dadosFormulario.tema && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs uppercase tracking-wider text-slate-500">
+                        Tema breve
+                      </dt>
+                      <dd className="mt-1 whitespace-pre-line font-medium text-[#172B46]">
+                        {dadosFormulario.tema}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                {finalizadoErro && (
+                  <p role="alert" className="text-sm font-medium text-red-700">
+                    {finalizadoErro}
+                  </p>
+                )}
+
+                <div className="flex gap-3 border-l-2 border-[#B69A62] bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-600">
+                  <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
+                  <div>
+                    <p>
+                      <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a
+                      palavra-passe ou códigos de confirmação. Se receber instruções de pagamento
+                      diferentes das acordadas, suspenda a operação e confirme por um contacto do
+                      escritório que já conheça.
+                    </p>
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-500">
+                      <Mail size={13} />
+                      Destino automático: consultas@nhampule.com · +258 84 448 6666
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 pt-1">
+                  <button
+                    type="button"
+                    disabled={finalizando}
+                    onClick={handleFinalizarPedido}
+                    className="inline-flex w-full items-center justify-center gap-2 bg-[#172B46] px-7 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {finalizando ? "A enviar automaticamente..." : "Finalizar e enviar pedido"}
+                    {!finalizando && <ArrowRight size={16} />}
+                  </button>
+
+                  <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <button
+                      type="button"
+                      disabled={finalizando}
+                      onClick={() => mudarEtapa("DETALHES")}
+                      className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                    >
+                      <ArrowLeft size={13} />
+                      Voltar aos detalhes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={finalizando}
+                      onClick={handleSair}
+                      className="text-left text-xs font-medium text-slate-400 underline underline-offset-4 hover:text-[#172B46]"
+                    >
+                      Novo pedido
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -152,6 +152,13 @@ export function obterPedidoPorReferencia(
   };
 }
 
+export function obterPedidoCompletoPorReferencia(
+  referencia: string
+): PedidoConsulta | null {
+  const limpo = referencia.trim().toUpperCase();
+  return getStore().get(limpo) ?? null;
+}
+
 export function autenticarPedidoPorContacto(
   referencia: string,
   contacto: string
