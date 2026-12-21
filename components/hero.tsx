@@ -23,19 +23,28 @@ export default function HeroSection() {
                     <h1 className="sr-only">
                         NHAMPULE — Escritório de Advocacia e Solicitadoria Jurídica
                     </h1>
-                    <div className="relative mx-auto md:mx-0 w-[280px] sm:w-[340px] md:w-[410px] lg:w-[470px] aspect-[5/1] overflow-hidden">
-                        <Image
-                            src="/logo2bg.png"
-                            alt="NHAMPULE — Advocacia & Solicitadoria Jurídica"
-                            width={1600}
-                            height={1600}
-                            priority
-                            className="absolute left-1/2 top-1/2 w-[186%] max-w-none -translate-x-1/2 -translate-y-[51.8%] brightness-0 md:brightness-100 select-none"
-                        />
-                    </div>
+                    <Image
+                        src="/nhampule-logo-white.png"
+                        alt="NHAMPULE"
+                        width={346}
+                        height={368}
+                        priority
+                        className="hidden md:block h-auto w-[140px] lg:w-[165px] object-contain select-none"
+                    />
+                    <Image
+                        src="/nhampule-logo.png"
+                        alt="NHAMPULE"
+                        width={340}
+                        height={373}
+                        priority
+                        className="mx-auto block md:hidden h-auto w-[125px] object-contain select-none"
+                    />
+                    <p className="mt-4 font-normal text-lg md:text-xl text-gray-600 md:text-white text-center md:text-left">
+                        Escritório de Advocacia e Solicitadoria Jurídica
+                    </p>
                 </div>
                 <div
-                    className="mt-10 md:mt-10 text-base text-gray-600 md:text-white max-w-3xl leading-relaxed text-center md:text-left"
+                    className="mt-8 md:mt-8 text-base text-gray-600 md:text-white max-w-3xl leading-relaxed text-center md:text-left"
                 >
                     <p>Prestamos assistência jurídica a particulares, empresas e outras instituições públicas e privadas.</p>
                     <p className="mt-4">Ajudamos a esclarecer os seus direitos, a tratar de documentos e a resolver litígios, por acordo ou em tribunal.</p>
