@@ -4,8 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   Copy,
   CreditCard,
@@ -63,6 +66,8 @@ type EstadoFluxo =
   | "EM_DEVOLUCAO"
   | "DEVOLVIDA";
 
+type EtapaCliente = "DETALHES" | "CHECKOUT";
+
 export type PedidoConsultaResumo = {
   referencia: string;
   codigoOpcao: ConsultaOpcaoView["codigo"];
@@ -109,6 +114,26 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+function StepBar({ etapa }: { etapa: EtapaCliente }) {
+  const isCheckout = etapa === "CHECKOUT";
+  return (
+    <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#A58A55]">
+        {isCheckout ? "Passo 3 de 3 · Checkout" : "Passo 2 de 3 · Detalhes e proposta"}
+      </p>
+      <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+        <li className="text-emerald-700">1. Pedido</li>
+        <li aria-hidden="true">/</li>
+        <li className={isCheckout ? "text-emerald-700" : "font-semibold text-[#172B46]"}>
+          2. Detalhes e proposta
+        </li>
+        <li aria-hidden="true">/</li>
+        <li className={isCheckout ? "font-semibold text-[#172B46]" : ""}>3. Checkout</li>
+      </ol>
+    </div>
+  );
+}
+
 export default function AreaReservadaConsulta({
   opcoes,
   mudancaExemplo,
@@ -123,6 +148,7 @@ export default function AreaReservadaConsulta({
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
+  const [etapa, setEtapa] = useState<EtapaCliente>("DETALHES");
   const [codigoAtivo, setCodigoAtivo] = useState<ConsultaOpcaoView["codigo"]>(
     pedidoInicial?.codigoOpcao ?? "VN"
   );
@@ -130,6 +156,7 @@ export default function AreaReservadaConsulta({
   const [mostrarMudancaPnVn, setMostrarMudancaPnVn] = useState(false);
   const [faltaSalaOuImpedimento, setFaltaSalaOuImpedimento] = useState(false);
   const [tentativaEmCurso, setTentativaEmCurso] = useState(false);
+  const [testeInternoAberto, setTesteInternoAberto] = useState(false);
 
   // Duas caixas de aceitação separadas e desmarcadas por defeito
   const [aceitaCondicoes, setAceitaCondicoes] = useState(false);
@@ -141,7 +168,6 @@ export default function AreaReservadaConsulta({
   const opcao = opcoes.find((o) => o.codigo === codigoAtivo) ?? opcoes[0];
   const isUrgente = opcao.prioridade === "URGENTE";
   const isSaldo = estado === "SALDO";
-  const emPagamento = estado === "PROVISAO" || estado === "SALDO";
   const pendenteBloqueado = estado === "A_VERIFICAR" || estado === "REVISAO";
 
   const baseRef = pedidoAtivo?.referencia ?? "NH-2026-842190";
@@ -171,7 +197,9 @@ export default function AreaReservadaConsulta({
     e.preventDefault();
     setAuthError("");
     if (!authContacto.trim() || !authRef.trim()) {
-      setAuthError("Indique o seu correio electrónico ou telefone e a referência do pedido para entrar na área reservada.");
+      setAuthError(
+        "Indique o seu correio electrónico ou telefone e a referência do pedido para ver os detalhes."
+      );
       return;
     }
     setAuthLoading(true);
@@ -193,6 +221,7 @@ export default function AreaReservadaConsulta({
       const p = result.pedido as PedidoConsultaResumo;
       setPedidoAtivo(p);
       setCodigoAtivo(p.codigoOpcao);
+      setEtapa("DETALHES");
       setAutenticado(true);
     } catch {
       setAuthError("Não foi possível validar o acesso neste momento.");
@@ -203,6 +232,7 @@ export default function AreaReservadaConsulta({
 
   function handleEntrarDemonstracao() {
     setAuthError("");
+    setEtapa("DETALHES");
     setAutenticado(true);
   }
 
@@ -210,6 +240,25 @@ export default function AreaReservadaConsulta({
     await fetch("/api/consultas/aceder", { method: "DELETE" }).catch(() => undefined);
     setAutenticado(false);
     setPedidoAtivo(null);
+    setEtapa("DETALHES");
+    setAceitaCondicoes(false);
+    setAceitaInicioAntecipado(false);
+    setAcaoPropostaFeedback("");
+  }
+
+  function handleConfirmarParaCheckout() {
+    if (faltaSalaOuImpedimento || pendenteBloqueado) return;
+    if (!aceitacaoValida) {
+      setAcaoPropostaFeedback(
+        "Assinale as caixas de aceitação acima para confirmar os detalhes e seguir para o checkout."
+      );
+      return;
+    }
+    setAcaoPropostaFeedback("");
+    setEtapa("CHECKOUT");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   function handleSimularTentativa(canal: "TRANSFERENCIA" | "PRESTADOR") {
@@ -254,18 +303,12 @@ export default function AreaReservadaConsulta({
         <div className="border border-slate-200 bg-white p-7 md:p-10">
           <div className="flex items-center gap-3 text-[#172B46]">
             <Lock size={22} strokeWidth={1.5} className="text-[#B69A62]" />
-            <h2 className="text-xl font-semibold">Acesso reservado à proposta</h2>
+            <h2 className="text-xl font-semibold">Aceder aos detalhes da sua consulta</h2>
           </div>
 
           <p className="mt-4 text-sm leading-7 text-slate-600">
-            Esta página é de acesso privado e exige autenticação do cliente. Cada ligação
-            tem validade limitada e não permite consultar dados de terceiros.
-          </p>
-
-          <p className="mt-4 border-l-2 border-[#B69A62] bg-[#F8F8F6] px-4 py-3 text-xs leading-6 text-slate-600">
-            <strong>Modo de simulação:</strong> A autenticação real e a integração de pagamentos
-            com <strong>{prestadorPrevisto}</strong> ainda não estão activadas. Não são efectuadas
-            cobranças reais nem são recolhidos dados de cartão ou PIN.
+            Os honorários e condições da consulta são apresentados apenas em privado. Indique o
+            contacto e a referência recebidos ao preencher o pedido.
           </p>
 
           <form onSubmit={handleSimularAcesso} className="mt-7 space-y-5">
@@ -304,12 +347,18 @@ export default function AreaReservadaConsulta({
                 disabled={authLoading}
                 className="w-full bg-[#172B46] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-60"
               >
-                {authLoading ? "A validar..." : "Entrar na área reservada"}
+                {authLoading ? "A validar..." : "Entrar e ver detalhes"}
               </button>
+              <Link
+                href="/marcar-consulta"
+                className="inline-flex w-full items-center justify-center border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
+              >
+                Fazer um novo pedido de consulta
+              </Link>
               <button
                 type="button"
                 onClick={handleEntrarDemonstracao}
-                className="w-full border border-[#172B46] bg-white px-6 py-4 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62] hover:text-[#B69A62]"
+                className="mt-1 text-xs font-medium text-slate-500 underline underline-offset-4 hover:text-[#172B46]"
               >
                 Ver demonstração da proposta (simulação)
               </button>
@@ -329,622 +378,652 @@ export default function AreaReservadaConsulta({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      {/* Barra de simulação interna — claramente identificada */}
-      <div className="border border-dashed border-[#B69A62] bg-white p-5 md:p-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#A58A55]">
-            Ambiente de simulação · Sem pagamentos reais
-          </p>
-          <button
-            type="button"
-            onClick={handleSair}
-            className="text-left text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-[#172B46]"
-          >
-            Sair da área reservada
-          </button>
-        </div>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <div className="bg-white p-7 md:p-10">
+        <StepBar etapa={etapa} />
 
+        {/* Confirmação exacta do PDF quando há pedido submetido */}
         {pedidoAtivo && (
-          <div className="mt-4 border border-emerald-200 bg-emerald-50/50 p-4 text-xs leading-6 text-[#172B46]">
+          <div className="mt-6 border-l-2 border-emerald-600 bg-emerald-50/50 px-4 py-3.5 text-sm leading-6 text-[#172B46]">
             <p>
-              <strong>Pedido carregado:</strong> Ref. <strong>{pedidoAtivo.referencia}</strong> ({pedidoAtivo.codigoOpcao})
-              {pedidoAtivo.alertaUrgencia ? " · Alerta de urgência activo para o escritório" : ""}
-              {pedidoAtivo.prazoLegal ? ` · Prazo legal indicado: ${pedidoAtivo.prazoLegal}` : ""}
+              Recebemos o seu pedido <strong>{pedidoAtivo.referencia}</strong>. Aguarde a
+              confirmação. O pedido não suspende prazos legais.
             </p>
-            <p className="mt-1 text-slate-600">
-              Passo 2 (escritório): verificar contacto, eventuais conflitos, agenda
-              {pedidoAtivo.modalidade === "PRESENCIAL" ? " e sala" : ""} antes de «Reservar e enviar proposta».
-            </p>
-          </div>
-        )}
-
-        <div className="mt-4">
-          <p className="text-xs text-slate-500">Opção de consulta (VN / VU / PN / PU):</p>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {opcoes.map((item) => (
-              <button
-                key={item.codigo}
-                type="button"
-                onClick={() => trocarOpcao(item.codigo)}
-                className={`border px-3 py-2.5 text-xs font-semibold transition ${
-                  !mostrarMudancaPnVn && codigoAtivo === item.codigo
-                    ? "border-[#172B46] bg-[#172B46] text-white"
-                    : "border-slate-200 bg-white text-[#172B46] hover:border-[#B69A62]"
-                }`}
-              >
-                {item.codigo} · {item.modalidadeLabel} · {item.prioridadeLabel}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="text-xs text-slate-500">Simular estado do pagamento / proposta:</p>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-            {(
-              [
-                ["PROVISAO", "Provisão"],
-                ["A_VERIFICAR", "A verificar"],
-                ["RESERVA_CONFIRMADA", "Reserva confirmada"],
-                ["SALDO", "Saldo (após consulta)"],
-                ["LIQUIDADA", "Liquidada"],
-                ["FALHOU_SEM_DEBITO", "Falha sem débito"],
-                ["REVISAO", "Em revisão"],
-                ["EM_DEVOLUCAO", "Em devolução"],
-                ["DEVOLVIDA", "Devolvida"],
-              ] as [EstadoFluxo, string][]
-            ).map(([valor, label]) => (
-              <button
-                key={valor}
-                type="button"
-                onClick={() => {
-                  setMostrarMudancaPnVn(false);
-                  setEstado(valor);
-                  setAcaoPropostaFeedback("");
-                  setConsultaEstadoMsg("");
-                }}
-                className={`border px-3 py-1.5 text-xs font-medium transition ${
-                  !mostrarMudancaPnVn && estado === valor
-                    ? "border-[#B69A62] bg-[#B69A62]/15 text-[#172B46]"
-                    : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMostrarMudancaPnVn(true);
-                setFaltaSalaOuImpedimento(false);
-                setAcaoPropostaFeedback("");
-                setConsultaEstadoMsg("");
-              }}
-              className={`border px-3 py-1.5 text-xs font-medium transition ${
-                mostrarMudancaPnVn
-                  ? "border-[#B69A62] bg-[#B69A62]/15 text-[#172B46]"
-                  : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
-              }`}
-            >
-              Exemplo PN → VN
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFaltaSalaOuImpedimento((v) => !v);
-                setAcaoPropostaFeedback("");
-              }}
-              className={`border px-3 py-1.5 text-xs font-medium transition ${
-                faltaSalaOuImpedimento
-                  ? "border-amber-400 bg-amber-50 text-amber-900"
-                  : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
-              }`}
-            >
-              {faltaSalaOuImpedimento ? "Com falta de sala / impedimento" : "Simular falta de sala / impedimento"}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Exemplo de mudança PN -> VN conforme Teste de Aceitação do PDF */}
-      {mostrarMudancaPnVn && (
-        <section className="border border-slate-200 bg-white p-7 md:p-10">
-          <h2 className="text-xl font-semibold text-[#172B46]">
-            Ajuste de modalidade: {mudancaExemplo.anterior} → {mudancaExemplo.novo}
-          </h2>
-          <p className="mt-3 text-sm leading-7 text-slate-600">
-            Na mudança de Presencial Normal (PN) para Vídeo Normal (VN), mediante nova
-            aceitação do cliente, aplica-se o limite máximo de 50% aos honorários aprovados:
-          </p>
-          <dl className="mt-6 grid gap-4 border-y border-slate-100 py-5 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-slate-500">Novos honorários aprovados (VN)</dt>
-              <dd className="mt-1 font-semibold text-[#172B46]">{mudancaExemplo.honorariosFmt} MT</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Provisão anteriormente confirmada (PN)</dt>
-              <dd className="mt-1 font-semibold text-[#172B46]">{mudancaExemplo.provisaoAnteriorFmt} MT</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Limite máximo de provisão (50%)</dt>
-              <dd className="mt-1 font-semibold text-[#172B46]">{mudancaExemplo.limiteNovoFmt} MT</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Devolução antes da consulta</dt>
-              <dd className="mt-1 font-semibold text-[#A58A55]">{mudancaExemplo.devolverAntesFmt} MT</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-slate-500">Saldo após a consulta</dt>
-              <dd className="mt-1 font-semibold text-[#172B46]">{mudancaExemplo.saldoFinalFmt} MT</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-
-      {/* 1. Rever e aceitar a proposta */}
-      <section className="border border-slate-200 bg-white p-7 md:p-10">
-        <div className="flex flex-col gap-2 border-b border-slate-100 pb-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A58A55]">
-              {isSaldo ? "3. Liquidar o saldo" : "1. Rever e aceitar a proposta"}
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
-              Consulta {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
-            </h2>
-          </div>
-          <p className="text-sm font-medium text-slate-600">Ref. {referenciaFase}</p>
-        </div>
-
-        <div className="mt-6 space-y-2 border-l-2 border-[#B69A62] pl-5 text-sm leading-7 text-[#172B46]">
-          <p>
-            {dataHoraProposta}, hora de Maputo. Até {duracaoMaximaMinutos} minutos para uma questão.
-          </p>
-          <p>
-            Honorários — <strong>{opcao.honorariosFmt} MT</strong>. Total —{" "}
-            <strong>{opcao.honorariosFmt} MT</strong>.
-          </p>
-          <p>
-            Provisão a pagar agora — <strong>{isSaldo ? "0" : opcao.provisaoFmt} MT</strong>. Saldo
-            após a consulta — <strong>{opcao.saldoFmt} MT</strong>.
-          </p>
-          <p>
-            Validade até {expiracaoProposta}. Atendimento até {opcao.prazoHorasCorridas} h após
-            confirmar a provisão.
-          </p>
-        </div>
-
-        {/* Estado de devolução / confirmação / revisão / falha */}
-        {estado === "RESERVA_CONFIRMADA" && (
-          <div className="mt-6 border border-emerald-200 bg-emerald-50/60 p-5 text-sm leading-7 text-[#172B46]">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 size={20} className="mt-1 shrink-0 text-emerald-700" />
-              <div>
-                <p>
-                  Recebemos <strong>{opcao.provisaoFmt} MT</strong>. A sua consulta está confirmada
-                  para {dataHoraProposta}, hora de Maputo.
-                </p>
-                <p className="mt-2 text-slate-600">
-                  {opcao.modalidade === "VIDEO"
-                    ? "O recibo e a ligação privada de videoconferência são enviados em privado."
-                    : "O recibo e as indicações de acesso ao domicílio profissional na Cidade de Maputo são enviados apenas em privado."}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {estado === "SALDO" && (
-          <div className="mt-6 border border-[#B69A62]/50 bg-[#F8F8F6] p-5 text-sm leading-7 text-[#172B46]">
-            <div className="flex items-start gap-3">
-              <FileText size={20} className="mt-1 shrink-0 text-[#B69A62]" />
-              <div>
-                <p>
-                  A consulta terminou. Deduzida a provisão, o saldo a pagar é de{" "}
-                  <strong>{opcao.saldoFmt} MT</strong>. Consulte a nota de honorários.
-                </p>
-                <p className="mt-2 text-xs text-slate-600">
-                  Nota: Sem cobrança na recepção nem débito automático. No presencial, o cliente pode
-                  pagar pelo telemóvel.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {estado === "LIQUIDADA" && (
-          <div className="mt-6 border border-emerald-200 bg-emerald-50/60 p-5 text-sm leading-7 text-[#172B46]">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 size={20} className="mt-1 shrink-0 text-emerald-700" />
-              <p>Pagamento concluído. O recibo está disponível na área reservada.</p>
-            </div>
-          </div>
-        )}
-
-        {estado === "FALHOU_SEM_DEBITO" && (
-          <div className="mt-6 border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-[#172B46]">
-            <div className="flex items-start gap-3">
-              <AlertTriangle size={20} className="mt-1 shrink-0 text-amber-700" />
-              <p>
-                O pagamento não foi efectuado. Pode tentar novamente enquanto a proposta estiver
-                válida.
+            {(pedidoAtivo.alertaUrgencia || pedidoAtivo.prazoLegal) && (
+              <p className="mt-1 text-xs text-slate-700">
+                {pedidoAtivo.alertaUrgencia ? "Alerta de urgência registado para o escritório." : ""}
+                {pedidoAtivo.alertaUrgencia && pedidoAtivo.prazoLegal ? " " : ""}
+                {pedidoAtivo.prazoLegal ? `Prazo legal indicado: ${pedidoAtivo.prazoLegal}.` : ""}
               </p>
-            </div>
-          </div>
-        )}
-
-        {estado === "REVISAO" && (
-          <div className="mt-6 border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-[#172B46]">
-            <div className="flex items-start gap-3">
-              <AlertTriangle size={20} className="mt-1 shrink-0 text-amber-700" />
-              <p>
-                A operação está em análise. Não volte a pagar. Para obter ajuda, indique a
-                referência <strong>{referenciaFase}</strong> a{" "}
-                <a href="mailto:consultas@nhampule.com" className="underline underline-offset-4">
-                  consultas@nhampule.com
-                </a>
-                .
-              </p>
-            </div>
-          </div>
-        )}
-
-        {(estado === "EM_DEVOLUCAO" || estado === "DEVOLVIDA") && (
-          <div className="mt-6 border border-slate-200 bg-[#F8F8F6] p-5 text-sm leading-7 text-[#172B46]">
-            <p>
-              {estado === "EM_DEVOLUCAO"
-                ? `Solicitamos a devolução de ${opcao.provisaoFmt} MT. O prazo de crédito depende da instituição de pagamento.`
-                : `Devolução concluída: ${opcao.provisaoFmt} MT.`}
-            </p>
-          </div>
-        )}
-
-        {/* Informação legal e institucional obrigatória */}
-        <dl className="mt-8 grid gap-5 border-t border-slate-100 pt-6 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Identificação profissional
-            </dt>
-            <dd className="mt-1.5 leading-6 text-slate-700">
-              Paulino Nhampule, Advogado · OAM n.º 1468 · Exercício individual · Maputo, Moçambique
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Contactos e reclamações
-            </dt>
-            <dd className="mt-1.5 leading-6 text-slate-700">
-              consultas@nhampule.com · geral@nhampule.com · +258 84 448 6666
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Âmbito e encargos
-            </dt>
-            <dd className="mt-1.5 leading-6 text-slate-700">
-              Até {duracaoMaximaMinutos} minutos para uma questão. Sem taxa de reserva. No
-              atendimento presencial, inclui custos ordinários de sala e deslocação. O saldo deduz a
-              provisão confirmada.
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Meios activos e privacidade
-            </dt>
-            <dd className="mt-1.5 leading-6 text-slate-700">
-              Nenhum meio activo nesta fase (aguarda activação e testes com {prestadorPrevisto}).{" "}
-              <Link href="/politica-de-privacidade" className="underline underline-offset-4">
-                Política de Privacidade
-              </Link>
-              .
-            </dd>
-          </div>
-        </dl>
-
-        <p className="mt-6 border-l-2 border-[#B69A62] pl-4 text-sm leading-7 text-slate-600">
-          Até ao início do serviço, pode remarcar ou cancelar com devolução integral da provisão. Se
-          não pudermos atendê-lo, pode escolher nova data ou a devolução.
-        </p>
-
-        {/* Acções da proposta — um botão por linha no telemóvel */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            disabled={pendenteBloqueado}
-            onClick={() =>
-              setAcaoPropostaFeedback(
-                "Simulação: pedido de correcção encaminhado para revisão do escritório antes de qualquer cobrança."
-              )
-            }
-            className="w-full sm:w-auto border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62] disabled:opacity-50"
-          >
-            Corrigir
-          </button>
-          <button
-            type="button"
-            disabled={pendenteBloqueado}
-            onClick={() =>
-              setAcaoPropostaFeedback(
-                "Simulação: proposta recusada sem qualquer cobrança."
-              )
-            }
-            className="w-full sm:w-auto border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62] disabled:opacity-50"
-          >
-            Recusar
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setAcaoPropostaFeedback(
-                "Simulação: resumo da proposta guardado (versão 1)."
-              )
-            }
-            className="w-full sm:w-auto border border-[#172B46] bg-white px-5 py-3 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
-          >
-            Guardar proposta
-          </button>
-        </div>
-
-        {/* Duas caixas de aceitação separadas e desmarcadas */}
-        {!isSaldo && (
-          <div className="mt-8 space-y-4 border-t border-slate-100 pt-6">
-            <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#172B46]">
-              <input
-                type="checkbox"
-                checked={aceitaCondicoes}
-                onChange={(e) => setAceitaCondicoes(e.target.checked)}
-                disabled={pendenteBloqueado}
-                className="mt-1 h-4 w-4 shrink-0 accent-[#172B46]"
-              />
-              <span>Aceito o âmbito, o prazo, os honorários e as condições de cancelamento.</span>
-            </label>
-
-            {exigeRegimeConsumo && (
-              <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#172B46]">
-                <input
-                  type="checkbox"
-                  checked={aceitaInicioAntecipado}
-                  onChange={(e) => setAceitaInicioAntecipado(e.target.checked)}
-                  disabled={pendenteBloqueado}
-                  className="mt-1 h-4 w-4 shrink-0 accent-[#172B46]"
-                />
-                <span>
-                  Solicito o início do serviço antes de decorridos sete dias. Compreendo que,
-                  iniciado o serviço com o meu consentimento, pode deixar de se aplicar o direito de
-                  cancelamento previsto para este período.
-                </span>
-              </label>
             )}
-
-            <div className="flex flex-col gap-2 pl-7 text-xs leading-6 text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-              <span>
-                Regime de consumo (Lei n.º 3/2017, artigos 44.º a 46.º): sem este consentimento,
-                oferecemos data posterior aos sete dias ou desistência sem cobrança.
-              </span>
-              <button
-                type="button"
-                onClick={() => setExigeRegimeConsumo((v) => !v)}
-                className="shrink-0 text-left font-medium underline underline-offset-4 hover:text-[#172B46]"
-              >
-                {exigeRegimeConsumo ? "Simular sem regime de consumo" : "Simular com regime de consumo"}
-              </button>
-            </div>
           </div>
         )}
 
-        {acaoPropostaFeedback && (
-          <p role="status" className="mt-5 text-sm text-[#172B46]">
-            {acaoPropostaFeedback}
-          </p>
-        )}
-      </section>
+        {/* PASSO 2 — DETALHES E CONFIRMAÇÃO DA PROPOSTA (visão limpa para o lead) */}
+        {etapa === "DETALHES" && (
+          <div className="mt-7">
+            <div className="flex flex-col gap-2 border-b border-slate-100 pb-6 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
+                  {opcao.codigo} · {opcao.modalidadeLabel} · {opcao.prioridadeLabel}
+                </p>
+                <h2 className="mt-1.5 text-2xl font-semibold text-[#172B46]">
+                  Consulta {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
+                </h2>
+              </div>
+              <p className="text-sm font-medium text-slate-600">Ref. {referenciaFase}</p>
+            </div>
 
-      {/* 2. Escolher o meio e pagar (reutilizado para PROVISÃO e SALDO) */}
-      {(emPagamento || estado === "A_VERIFICAR" || estado === "FALHOU_SEM_DEBITO") && (
-        <section className="border border-slate-200 bg-white p-7 md:p-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#A58A55]">
-            2. Escolher o meio e pagar
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
-            {isSaldo
-              ? `Pagar saldo de ${valorAtualFmt} MT`
-              : `Pagar provisão de ${valorAtualFmt} MT`}
-          </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Beneficiário — <strong>NHAMPULE / Paulino Nhampule</strong> · Ref.{" "}
-            <strong>{referenciaFase}</strong> · Pagar até {expiracaoProposta}
-          </p>
+            {/* Resumo claro e escaneável dos valores e prazo do PDF */}
+            <dl className="mt-6 grid gap-5 border-b border-slate-100 pb-6 sm:grid-cols-2">
+              <div className="bg-[#F8F8F6] p-4">
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Honorários totais
+                </dt>
+                <dd className="mt-1 text-2xl font-semibold text-[#172B46]">
+                  {opcao.honorariosFmt} MT
+                </dd>
+              </div>
+              <div className="bg-[#F8F8F6] p-4">
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Provisão a pagar agora (até 50%)
+                </dt>
+                <dd className="mt-1 text-2xl font-semibold text-[#A58A55]">
+                  {isSaldo ? "0" : opcao.provisaoFmt} MT
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Saldo após a consulta
+                </dt>
+                <dd className="mt-1 text-base font-semibold text-[#172B46]">
+                  {opcao.saldoFmt} MT
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Prazo e duração
+                </dt>
+                <dd className="mt-1 text-base font-semibold text-[#172B46]">
+                  Até {opcao.prazoHorasCorridas} h · {duracaoMaximaMinutos} min
+                </dd>
+              </div>
+            </dl>
 
-          {/* Sem vaga / falta de sala / impedimento: proibir cobrança */}
-          {faltaSalaOuImpedimento ? (
-            <div className="mt-6 border border-amber-200 bg-amber-50 p-6 text-sm leading-7 text-[#172B46]">
-              <div className="flex items-start gap-3">
-                <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-700" />
-                <div>
-                  <p className="font-semibold">Sem vaga ou impedimento detectado — cobrança bloqueada.</p>
-                  <p className="mt-1 text-slate-700">
+            <div className="mt-6 space-y-2 border-l-2 border-[#B69A62] pl-5 text-sm leading-7 text-[#172B46]">
+              <p>
+                {dataHoraProposta}, hora de Maputo. Até {duracaoMaximaMinutos} minutos para uma
+                questão.
+              </p>
+              <p>
+                Validade até {expiracaoProposta}. Atendimento até {opcao.prazoHorasCorridas} h após
+                confirmar a provisão.
+              </p>
+              {opcao.modalidade === "PRESENCIAL" && (
+                <p className="text-slate-600">
+                  Inclui custos ordinários de sala e deslocação. Sem taxa de reserva. As indicações
+                  de acesso ao domicílio profissional na Cidade de Maputo são enviadas em privado.
+                </p>
+              )}
+              {opcao.modalidade === "VIDEO" && (
+                <p className="text-slate-600">
+                  Sem taxa de reserva. A ligação privada de videoconferência é enviada após
+                  confirmação da provisão.
+                </p>
+              )}
+            </div>
+
+            {faltaSalaOuImpedimento && (
+              <div className="mt-6 border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-[#172B46]">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                  <p>
+                    <strong>Sem vaga ou impedimento detectado.</strong>{" "}
                     {opcao.modalidade === "PRESENCIAL"
                       ? "Sem disponibilidade de sala ou havendo impedimento, não cobrar provisão. Proponha nova data e obtenha aceitação antes de cobrar."
                       : "Sem disponibilidade na agenda ou havendo impedimento, não cobrar provisão. Proponha nova data e obtenha aceitação antes de cobrar."}
                   </p>
                 </div>
               </div>
-            </div>
-          ) : estado === "A_VERIFICAR" ? (
-            <div className="mt-6 space-y-5 border border-[#B69A62]/50 bg-[#F8F8F6] p-6">
-              <div className="flex items-start gap-3">
-                <Clock3 size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
-                <div>
-                  <p className="text-sm font-semibold text-[#172B46]">
-                    Estamos a verificar o pagamento. Não repita a operação.
-                  </p>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                    Para ajuda, indique a referência <strong>{referenciaFase}</strong> a{" "}
-                    <a href="mailto:consultas@nhampule.com" className="underline underline-offset-4">
-                      consultas@nhampule.com
-                    </a>
-                    .
-                  </p>
-                </div>
-              </div>
+            )}
 
-              <div className="flex flex-col gap-3">
+            {/* Informação legal e institucional compacta */}
+            <dl className="mt-7 grid gap-5 border-t border-slate-100 pt-6 text-xs leading-6 text-slate-600 sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold uppercase tracking-wider text-[#172B46]">
+                  Identificação profissional
+                </dt>
+                <dd className="mt-1">
+                  Paulino Nhampule, Advogado · OAM n.º 1468 · Exercício individual · Maputo
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold uppercase tracking-wider text-[#172B46]">
+                  Contactos e reclamações
+                </dt>
+                <dd className="mt-1">consultas@nhampule.com · +258 84 448 6666</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="font-semibold uppercase tracking-wider text-[#172B46]">
+                  Cancelamento e privacidade
+                </dt>
+                <dd className="mt-1">
+                  Até ao início do serviço, pode remarcar ou cancelar com devolução integral da
+                  provisão. Se não pudermos atendê-lo, pode escolher nova data ou a devolução.{" "}
+                  <Link href="/politica-de-privacidade" className="underline underline-offset-4">
+                    Política de Privacidade
+                  </Link>
+                  .
+                </dd>
+              </div>
+            </dl>
+
+            {/* Duas caixas de aceitação obrigatórias e desmarcadas */}
+            {!isSaldo && (
+              <div className="mt-7 space-y-4 border-t border-slate-100 pt-6">
+                <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#172B46]">
+                  <input
+                    type="checkbox"
+                    checked={aceitaCondicoes}
+                    onChange={(e) => {
+                      setAceitaCondicoes(e.target.checked);
+                      setAcaoPropostaFeedback("");
+                    }}
+                    disabled={pendenteBloqueado}
+                    className="mt-1 h-4 w-4 shrink-0 accent-[#172B46]"
+                  />
+                  <span>
+                    Aceito o âmbito, o prazo, os honorários e as condições de cancelamento.
+                  </span>
+                </label>
+
+                {exigeRegimeConsumo && (
+                  <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#172B46]">
+                    <input
+                      type="checkbox"
+                      checked={aceitaInicioAntecipado}
+                      onChange={(e) => {
+                        setAceitaInicioAntecipado(e.target.checked);
+                        setAcaoPropostaFeedback("");
+                      }}
+                      disabled={pendenteBloqueado}
+                      className="mt-1 h-4 w-4 shrink-0 accent-[#172B46]"
+                    />
+                    <span>
+                      Solicito o início do serviço antes de decorridos sete dias. Compreendo que,
+                      iniciado o serviço com o meu consentimento, pode deixar de se aplicar o
+                      direito de cancelamento previsto para esse período.
+                    </span>
+                  </label>
+                )}
+
+                <p className="pl-7 text-xs leading-6 text-slate-500">
+                  Lei n.º 3/2017, artigos 44.º a 46.º: sem este consentimento para início
+                  antecipado, oferecemos data posterior aos sete dias ou desistência sem cobrança.
+                </p>
+              </div>
+            )}
+
+            {acaoPropostaFeedback && (
+              <p role="alert" className="mt-5 text-sm font-medium text-red-700">
+                {acaoPropostaFeedback}
+              </p>
+            )}
+
+            {/* CTA principal único + acções secundárias discretas */}
+            <div className="mt-8 space-y-4">
+              <button
+                type="button"
+                disabled={faltaSalaOuImpedimento || pendenteBloqueado}
+                onClick={handleConfirmarParaCheckout}
+                className="inline-flex w-full items-center justify-center gap-2 bg-[#172B46] px-7 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Confirmar e ir para o checkout
+                <ArrowRight size={16} />
+              </button>
+
+              <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+                  <Link
+                    href="/marcar-consulta"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                  >
+                    <ArrowLeft size={13} />
+                    Corrigir pedido
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAcaoPropostaFeedback(
+                        "Resumo da proposta guardado nesta sessão (versão 1)."
+                      )
+                    }
+                    className="text-left text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                  >
+                    Guardar proposta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAcaoPropostaFeedback("Proposta recusada sem qualquer cobrança.")
+                    }
+                    className="text-left text-xs font-semibold text-slate-600 underline underline-offset-4 hover:text-[#172B46]"
+                  >
+                    Recusar
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={handleConsultarEstado}
-                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+                  onClick={handleSair}
+                  className="text-left text-xs font-medium text-slate-400 underline underline-offset-4 hover:text-[#172B46]"
                 >
-                  <RefreshCw size={15} />
-                  Consultar estado
+                  Sair da área reservada
                 </button>
               </div>
+            </div>
+          </div>
+        )}
 
-              {consultaEstadoMsg && (
-                <p role="status" className="text-xs leading-6 text-slate-600">
-                  {consultaEstadoMsg}
+        {/* PASSO 3 — CHECKOUT (placeholder limpo; integração debito.co.mz será criada depois) */}
+        {etapa === "CHECKOUT" && (
+          <div className="mt-7 space-y-6">
+            <div className="border-b border-slate-100 pb-5">
+              <div className="flex items-center gap-2 text-emerald-700">
+                <CheckCircle2 size={18} />
+                <p className="text-xs font-semibold uppercase tracking-[0.16em]">
+                  Detalhes confirmados
+                </p>
+              </div>
+              <h2 className="mt-2 text-2xl font-semibold text-[#172B46]">
+                Checkout em preparação
+              </h2>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                A página final de pagamento será criada e activada numa próxima etapa. Nenhuma
+                cobrança foi efectuada agora.
+              </p>
+            </div>
+
+            <dl className="grid gap-4 bg-[#F8F8F6] p-5 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">Referência</dt>
+                <dd className="mt-1 font-semibold text-[#172B46]">{referenciaFase}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">Consulta</dt>
+                <dd className="mt-1 font-semibold text-[#172B46]">
+                  {opcao.modalidadeLabel} — {opcao.prioridadeLabel}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Provisão prevista
+                </dt>
+                <dd className="mt-1 font-semibold text-[#A58A55]">{opcao.provisaoFmt} MT</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-wider text-slate-500">
+                  Saldo após a consulta
+                </dt>
+                <dd className="mt-1 font-semibold text-[#172B46]">{opcao.saldoFmt} MT</dd>
+              </div>
+            </dl>
+
+            <div className="border border-slate-200 p-5 text-sm leading-7 text-slate-600">
+              <p className="font-semibold text-[#172B46]">Meios previstos para o checkout</p>
+              <p className="mt-2">
+                Transferência bancária e página segura de <strong>{prestadorPrevisto}</strong>{" "}
+                (M-Pesa, e-Mola e Visa/Mastercard) — apenas após adesão, testes e autorização do
+                escritório.
+              </p>
+              {isUrgente && (
+                <p className="mt-3 border-l-2 border-amber-400 pl-3 text-xs leading-6 text-amber-900">
+                  Para consultas urgentes, apenas meios com confirmação garantida dentro da validade
+                  da vaga poderão ser apresentados no checkout.
                 </p>
               )}
             </div>
-          ) : (
-            <div className="mt-6 space-y-5">
-              {!existeAlgumMeioActivo && (
-                <div className="border border-slate-200 bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-700">
-                  Nenhum meio de pagamento real está activo nesta fase. A integração com{" "}
-                  <strong>{prestadorPrevisto}</strong> (M-Pesa, e-Mola e Visa/Mastercard) e a
-                  transferência bancária serão activadas apenas após adesão, testes e autorização.
+
+            <div className="flex gap-3 border-l-2 border-[#B69A62] bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-600">
+              <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
+              <div>
+                <p>
+                  <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a
+                  palavra-passe ou códigos de confirmação. Se receber instruções de pagamento
+                  diferentes das acordadas, suspenda a operação e confirme por um contacto do
+                  escritório que já conheça.
+                </p>
+                <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-500">
+                  <Mail size={13} />
+                  Ajuda: consultas@nhampule.com · +258 84 448 6666
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setEtapa("DETALHES")}
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 border border-[#172B46] bg-white px-6 py-3.5 text-sm font-semibold text-[#172B46] transition hover:border-[#B69A62]"
+              >
+                <ArrowLeft size={15} />
+                Voltar aos detalhes
+              </button>
+              <Link
+                href="/"
+                className="inline-flex w-full sm:w-auto items-center justify-center bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
+              >
+                Voltar à página inicial
+              </Link>
+              <button
+                type="button"
+                onClick={handleSair}
+                className="inline-flex w-full sm:w-auto items-center justify-center px-4 py-3.5 text-xs font-medium text-slate-500 underline underline-offset-4 hover:text-[#172B46] sm:ml-auto"
+              >
+                Sair da área reservada
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Painel de testes interno do escritório — recolhido por defeito para não confundir leads */}
+      <details
+        open={testeInternoAberto}
+        onToggle={(e) => setTesteInternoAberto(e.currentTarget.open)}
+        className="border border-dashed border-slate-300 bg-white"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 hover:text-[#172B46]">
+          <span>Área de testes interna (escritório · simulação)</span>
+          <ChevronDown
+            size={16}
+            className={`transition-transform ${testeInternoAberto ? "rotate-180" : ""}`}
+          />
+        </summary>
+
+        <div className="space-y-6 border-t border-dashed border-slate-200 p-6">
+          <div className="text-xs leading-6 text-slate-600">
+            <p>
+              <strong>Ambiente de simulação · Sem pagamentos reais.</strong> Estes controlos servem
+              apenas para validar as regras dos PDFs (VN/VU/PN/PU, falta de sala, mudança PN → VN,
+              estados de pagamento e meios permitidos em urgência).
+            </p>
+            {pedidoAtivo && (
+              <p className="mt-1">
+                Passo 2 (escritório): verificar contacto, eventuais conflitos, agenda
+                {pedidoAtivo.modalidade === "PRESENCIAL" ? " e sala" : ""} antes de «Reservar e
+                enviar proposta».
+              </p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-xs text-slate-500">Opção de consulta (VN / VU / PN / PU):</p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {opcoes.map((item) => (
+                <button
+                  key={item.codigo}
+                  type="button"
+                  onClick={() => trocarOpcao(item.codigo)}
+                  className={`border px-3 py-2.5 text-xs font-semibold transition ${
+                    !mostrarMudancaPnVn && codigoAtivo === item.codigo
+                      ? "border-[#172B46] bg-[#172B46] text-white"
+                      : "border-slate-200 bg-white text-[#172B46] hover:border-[#B69A62]"
+                  }`}
+                >
+                  {item.codigo} · {item.modalidadeLabel} · {item.prioridadeLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-slate-500">Simular estado do pagamento / proposta:</p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+              {(
+                [
+                  ["PROVISAO", "Provisão"],
+                  ["A_VERIFICAR", "A verificar"],
+                  ["RESERVA_CONFIRMADA", "Reserva confirmada"],
+                  ["SALDO", "Saldo (após consulta)"],
+                  ["LIQUIDADA", "Liquidada"],
+                  ["FALHOU_SEM_DEBITO", "Falha sem débito"],
+                  ["REVISAO", "Em revisão"],
+                  ["EM_DEVOLUCAO", "Em devolução"],
+                  ["DEVOLVIDA", "Devolvida"],
+                ] as [EstadoFluxo, string][]
+              ).map(([valor, label]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  onClick={() => {
+                    setMostrarMudancaPnVn(false);
+                    setEstado(valor);
+                    setAcaoPropostaFeedback("");
+                    setConsultaEstadoMsg("");
+                  }}
+                  className={`border px-3 py-1.5 text-xs font-medium transition ${
+                    !mostrarMudancaPnVn && estado === valor
+                      ? "border-[#B69A62] bg-[#B69A62]/15 text-[#172B46]"
+                      : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarMudancaPnVn(true);
+                  setFaltaSalaOuImpedimento(false);
+                  setAcaoPropostaFeedback("");
+                  setConsultaEstadoMsg("");
+                }}
+                className={`border px-3 py-1.5 text-xs font-medium transition ${
+                  mostrarMudancaPnVn
+                    ? "border-[#B69A62] bg-[#B69A62]/15 text-[#172B46]"
+                    : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
+                }`}
+              >
+                Exemplo PN → VN
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFaltaSalaOuImpedimento((v) => !v);
+                  setAcaoPropostaFeedback("");
+                }}
+                className={`border px-3 py-1.5 text-xs font-medium transition ${
+                  faltaSalaOuImpedimento
+                    ? "border-amber-400 bg-amber-50 text-amber-900"
+                    : "border-slate-200 bg-[#F8F8F6] text-slate-600 hover:border-[#B69A62]"
+                }`}
+              >
+                {faltaSalaOuImpedimento
+                  ? "Com falta de sala / impedimento"
+                  : "Simular falta de sala / impedimento"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExigeRegimeConsumo((v) => !v)}
+                className="border border-slate-200 bg-[#F8F8F6] px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-[#B69A62]"
+              >
+                {exigeRegimeConsumo
+                  ? "Simular sem regime de consumo"
+                  : "Simular com regime de consumo"}
+              </button>
+            </div>
+          </div>
+
+          {mostrarMudancaPnVn && (
+            <div className="border border-slate-200 bg-[#F8F8F6] p-5 text-sm">
+              <h3 className="font-semibold text-[#172B46]">
+                Ajuste de modalidade: {mudancaExemplo.anterior} → {mudancaExemplo.novo}
+              </h3>
+              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-slate-500">Novos honorários (VN)</dt>
+                  <dd className="font-semibold text-[#172B46]">{mudancaExemplo.honorariosFmt} MT</dd>
                 </div>
-              )}
+                <div>
+                  <dt className="text-slate-500">Provisão confirmada (PN)</dt>
+                  <dd className="font-semibold text-[#172B46]">
+                    {mudancaExemplo.provisaoAnteriorFmt} MT
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Limite máximo (50%)</dt>
+                  <dd className="font-semibold text-[#172B46]">{mudancaExemplo.limiteNovoFmt} MT</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Devolução antes da consulta</dt>
+                  <dd className="font-semibold text-[#A58A55]">
+                    {mudancaExemplo.devolverAntesFmt} MT
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-slate-500">Saldo após a consulta</dt>
+                  <dd className="font-semibold text-[#172B46]">{mudancaExemplo.saldoFinalFmt} MT</dd>
+                </div>
+              </dl>
+            </div>
+          )}
 
-              {/* Opção 1: Transferência bancária */}
-              <div className="border border-slate-200 p-6">
-                <div className="flex items-start gap-3">
-                  <Landmark size={20} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#B69A62]" />
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-base font-semibold text-[#172B46]">
-                        Transferência bancária
-                      </h3>
-                      <span className="text-xs font-medium text-slate-500">
-                        Inactivo em simulação
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">
-                      Transfira na aplicação bancária. O botão apenas avisa o escritório, que
-                      verifica o crédito em conta (uma imagem do comprovativo não basta).
+          {/* Pré-visualização interna das regras de estado e pagamento (futuro checkout) */}
+          <div className="space-y-4 border-t border-slate-200 pt-5">
+            <h3 className="text-sm font-semibold text-[#172B46]">
+              Pré-visualização interna de pagamento — {isSaldo ? "Saldo" : "Provisão"} ({valorAtualFmt}{" "}
+              MT)
+            </h3>
+
+            {estado === "RESERVA_CONFIRMADA" && (
+              <div className="border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-[#172B46]">
+                Recebemos <strong>{opcao.provisaoFmt} MT</strong>. A sua consulta está confirmada
+                para {dataHoraProposta}, hora de Maputo.
+              </div>
+            )}
+            {estado === "SALDO" && (
+              <div className="border border-[#B69A62]/50 bg-[#F8F8F6] p-4 text-sm text-[#172B46]">
+                <FileText size={16} className="mr-2 inline text-[#B69A62]" />
+                A consulta terminou. Deduzida a provisão, o saldo a pagar é de{" "}
+                <strong>{opcao.saldoFmt} MT</strong>. Sem cobrança na recepção nem débito automático.
+              </div>
+            )}
+            {estado === "LIQUIDADA" && (
+              <div className="border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-[#172B46]">
+                Pagamento concluído. O recibo está disponível na área reservada.
+              </div>
+            )}
+            {estado === "FALHOU_SEM_DEBITO" && (
+              <div className="border border-amber-200 bg-amber-50 p-4 text-sm text-[#172B46]">
+                O pagamento não foi efectuado. Pode tentar novamente enquanto a proposta estiver
+                válida.
+              </div>
+            )}
+            {estado === "REVISAO" && (
+              <div className="border border-amber-200 bg-amber-50 p-4 text-sm text-[#172B46]">
+                A operação está em análise. Não volte a pagar. Para obter ajuda, indique a
+                referência <strong>{referenciaFase}</strong> a consultas@nhampule.com.
+              </div>
+            )}
+            {(estado === "EM_DEVOLUCAO" || estado === "DEVOLVIDA") && (
+              <div className="border border-slate-200 bg-[#F8F8F6] p-4 text-sm text-[#172B46]">
+                {estado === "EM_DEVOLUCAO"
+                  ? `Solicitamos a devolução de ${opcao.provisaoFmt} MT. O prazo de crédito depende da instituição de pagamento.`
+                  : `Devolução concluída: ${opcao.provisaoFmt} MT.`}
+              </div>
+            )}
+
+            {faltaSalaOuImpedimento ? (
+              <div className="border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                Sem vaga ou impedimento detectado — cobrança bloqueada.
+              </div>
+            ) : estado === "A_VERIFICAR" ? (
+              <div className="space-y-4 border border-[#B69A62]/50 bg-[#F8F8F6] p-4 text-sm">
+                <div className="flex items-start gap-2.5">
+                  <Clock3 size={18} className="mt-0.5 shrink-0 text-[#B69A62]" />
+                  <div>
+                    <p className="font-semibold text-[#172B46]">
+                      Estamos a verificar o pagamento. Não repita a operação.
                     </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Ajuda: ref. {referenciaFase} · consultas@nhampule.com
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleConsultarEstado}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 bg-[#172B46] px-5 py-3 text-xs font-semibold text-white"
+                >
+                  <RefreshCw size={14} />
+                  Consultar estado
+                </button>
+                {consultaEstadoMsg && (
+                  <p role="status" className="text-xs text-slate-600">
+                    {consultaEstadoMsg}
+                  </p>
+                )}
+              </div>
+            ) : (
+              (estado === "PROVISAO" || estado === "SALDO" || estado === "FALHOU_SEM_DEBITO") && (
+                <div className="space-y-4">
+                  {!existeAlgumMeioActivo && (
+                    <p className="text-xs text-slate-500">
+                      Nenhum meio activo em produção (aguarda adesão e testes com{" "}
+                      {prestadorPrevisto}).
+                    </p>
+                  )}
 
-                    <div className="mt-4 grid gap-3 bg-[#F8F8F6] p-4 text-sm sm:grid-cols-3">
-                      <div>
-                        <span className="text-xs text-slate-500">Conta profissional</span>
-                        <p className="mt-1 font-medium text-[#172B46]">[A validar / METIX]</p>
-                      </div>
-                      <div>
-                        <span className="text-xs text-slate-500">Valor</span>
-                        <p className="mt-1 font-medium text-[#172B46]">{valorAtualFmt} MT</p>
-                      </div>
-                      <div>
-                        <span className="text-xs text-slate-500">Referência</span>
-                        <p className="mt-1 font-medium text-[#172B46]">{referenciaFase}</p>
-                      </div>
+                  <div className="border border-slate-200 p-4">
+                    <div className="flex items-center gap-2 font-semibold text-[#172B46] text-sm">
+                      <Landmark size={16} className="text-[#B69A62]" />
+                      Transferência bancária
                     </div>
-
-                    <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       <CopyButton value="[A validar / METIX]" label="conta" />
                       <CopyButton value={`${valorAtualFmt} MT`} label="valor" />
                       <CopyButton value={referenciaFase} label="referência" />
                     </div>
+                    <button
+                      type="button"
+                      disabled={tentativaEmCurso}
+                      onClick={() => handleSimularTentativa("TRANSFERENCIA")}
+                      className="mt-3 w-full sm:w-auto bg-[#172B46] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Já transferi
+                    </button>
+                  </div>
 
-                    <div className="mt-5 flex flex-col gap-3">
+                  {mostrarOpcaoExterna ? (
+                    <div className="border border-slate-200 p-4">
+                      <div className="flex items-center gap-2 font-semibold text-[#172B46] text-sm">
+                        <Smartphone size={15} className="text-[#B69A62]" />
+                        <CreditCard size={15} className="text-[#B69A62]" />
+                        Carteira móvel ou cartão ({prestadorPrevisto})
+                      </div>
                       <button
                         type="button"
                         disabled={tentativaEmCurso}
-                        onClick={() => handleSimularTentativa("TRANSFERENCIA")}
-                        className="w-full sm:w-auto bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-50"
+                        onClick={() => handleSimularTentativa("PRESTADOR")}
+                        className="mt-3 w-full sm:w-auto bg-[#172B46] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
                       >
-                        Já transferi
+                        Continuar para pagamento
                       </button>
                     </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Opção 2: Carteira móvel ou cartão via debito.co.mz (ocultada em urgente sem meios aptos) */}
-              {mostrarOpcaoExterna ? (
-                <div className="border border-slate-200 p-6">
-                  <div className="flex items-start gap-3">
-                    <div className="mt-0.5 flex shrink-0 items-center gap-1.5 text-[#B69A62]">
-                      <Smartphone size={18} strokeWidth={1.5} />
-                      <CreditCard size={18} strokeWidth={1.5} />
+                  ) : (
+                    <div className="border border-amber-200 bg-amber-50 p-4 text-xs leading-6 text-amber-900">
+                      Na provisão urgente, a opção externa ({prestadorPrevisto}) fica ocultada
+                      enquanto não existirem meios com confirmação garantida dentro da validade da
+                      vaga. Sem alternativa viável, não cobrar.
                     </div>
-                    <div className="flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-base font-semibold text-[#172B46]">
-                          Carteira móvel ou cartão ({prestadorPrevisto})
-                        </h3>
-                        <span className="text-xs font-medium text-slate-500">
-                          Inactivo em simulação
-                        </span>
-                      </div>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">
-                        Abre a página segura do prestador (<strong>{prestadorPrevisto}</strong>) para
-                        autorizar M-Pesa, e-Mola ou Visa/Mastercard. O escritório nunca recolhe
-                        números de cartão, CVV, PIN nem envia o assunto jurídico ao prestador.
-                      </p>
-
-                      <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
-                        {opcao.meios
-                          .filter((m) => m.codigo !== "TRANSFERENCIA")
-                          .map((m) => (
-                            <span
-                              key={m.codigo}
-                              className="border border-slate-200 bg-[#F8F8F6] px-3 py-1.5"
-                            >
-                              {m.nome} · Em preparação
-                            </span>
-                          ))}
-                      </div>
-
-                      <div className="mt-5 flex flex-col gap-3">
-                        <button
-                          type="button"
-                          disabled={tentativaEmCurso}
-                          onClick={() => handleSimularTentativa("PRESTADOR")}
-                          className="w-full sm:w-auto border border-[#172B46] bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:opacity-50"
-                        >
-                          Continuar para pagamento
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
-              ) : (
-                <div className="border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
-                  Na provisão urgente, a opção externa ({prestadorPrevisto}) fica ocultada enquanto
-                  não existirem meios com confirmação garantida dentro da validade da vaga. Sem
-                  alternativa viável, não cobrar.
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Aviso de prevenção de fraude + contacto */}
-          <div className="mt-7 flex gap-3 border-l-2 border-[#B69A62] bg-[#F8F8F6] p-4 text-sm leading-6 text-slate-600">
-            <ShieldCheck size={20} className="mt-0.5 shrink-0 text-[#B69A62]" />
-            <div>
-              <p>
-                <strong>Aviso de prevenção de fraude:</strong> Nunca lhe pediremos o PIN, a
-                palavra-passe ou códigos de confirmação. Se receber instruções de pagamento
-                diferentes das acordadas, suspenda a operação e confirme por um contacto do
-                escritório que já conheça.
-              </p>
-              <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <Mail size={13} />
-                Ajuda: consultas@nhampule.com · +258 84 448 6666
-              </p>
-            </div>
+              )
+            )}
           </div>
-        </section>
-      )}
+        </div>
+      </details>
     </div>
   );
 }

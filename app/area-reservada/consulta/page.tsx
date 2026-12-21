@@ -104,9 +104,9 @@ export default function AreaReservadaConsultaPage() {
   return (
     <ServicePageLayout
       showSectionLogo
-      eyebrow="Área Reservada"
-      title="Proposta e pagamento de consulta"
-      description="Ambiente privado para revisão da proposta, aceitação e liquidação da provisão ou do saldo. Nesta fase encontra-se em modo de simulação, sem pagamentos reais."
+      eyebrow="Marcar consulta"
+      title="Detalhes da consulta e proposta"
+      description="Consulte os honorários, prazos e condições da sua opção de atendimento. Depois de confirmar, seguirá para o checkout."
       icon={<Lock size={54} strokeWidth={1} />}
     >
       <section className="px-6 py-20 md:px-10">

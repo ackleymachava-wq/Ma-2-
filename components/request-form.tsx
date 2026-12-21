@@ -2,6 +2,7 @@
 import { FormEvent, ReactNode, useRef, useState } from "react";
 import { Building2, CalendarDays, Clock3, FileText, Mail, MessageSquare, Phone, UserRound } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export type RequestFormKind = "consulta" | "diligencia" | "institucional" | "contacto";
 
@@ -26,6 +27,7 @@ function FieldIcon({ type }: { type: FieldIconType }) {
 }
 
 export default function RequestForm({ kind }: { kind: RequestFormKind }) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -98,6 +100,7 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
         }
         setReference(String(result.referencia || ""));
         setSubmitted(true);
+        router.push("/area-reservada/consulta");
         return;
       }
 
@@ -158,6 +161,20 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
       );
     return (
       <div className="border border-[#B69A62]/40 bg-white p-8 md:p-10 space-y-6">
+        {kind === "consulta" && (
+          <div className="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#A58A55]">
+              Pedido registado · A abrir detalhes...
+            </p>
+            <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+              <li className="text-emerald-700">1. Pedido</li>
+              <li aria-hidden="true">/</li>
+              <li className="font-semibold text-[#172B46]">2. Detalhes e proposta</li>
+              <li aria-hidden="true">/</li>
+              <li>3. Checkout</li>
+            </ol>
+          </div>
+        )}
         <p className="text-sm leading-7 text-[#172B46]">{success}</p>
         {kind === "consulta" && (
           <div className="flex flex-col gap-3 pt-1 sm:flex-row">
@@ -165,7 +182,7 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
               href="/area-reservada/consulta"
               className="inline-flex items-center justify-center bg-[#172B46] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46]"
             >
-              Aceder à área reservada (simulação)
+              Ver detalhes da proposta
             </Link>
             <button
               type="button"
@@ -200,6 +217,20 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
       )}
 
       <form ref={formRef} id="pedido-form" method="post" action="#pedido-form" noValidate onSubmit={submit} className="bg-white p-7 md:p-10">
+        {kind === "consulta" && (
+          <div className="mb-7 flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#A58A55]">
+              Passo 1 de 3 · Dados do pedido
+            </p>
+            <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+              <li className="font-semibold text-[#172B46]">1. Pedido</li>
+              <li aria-hidden="true">/</li>
+              <li>2. Detalhes e proposta</li>
+              <li aria-hidden="true">/</li>
+              <li>3. Checkout</li>
+            </ol>
+          </div>
+        )}
         <div className="mb-7 space-y-4">
           <p className="border-l-2 border-[#B69A62] pl-4 text-sm leading-7 text-slate-600">
             Indique apenas o seu nome, um contacto e o tema geral. Não envie documentos nem dados de terceiros. O envio do pedido não confirma a consulta nem suspende prazos. Se tiver um prazo em curso, procure assistência sem aguardar pela resposta ao formulário.
@@ -273,7 +304,9 @@ export default function RequestForm({ kind }: { kind: RequestFormKind }) {
           className="mt-8 inline-flex bg-[#172B46] px-7 py-4 text-sm font-semibold text-white transition hover:bg-[#B69A62] hover:text-[#172B46] disabled:cursor-wait disabled:opacity-60"
         >
           {submitting
-            ? "A enviar..."
+            ? kind === "consulta"
+              ? "A preparar os detalhes..."
+              : "A enviar..."
             : kind === "consulta"
               ? "Enviar pedido"
               : kind === "diligencia"
