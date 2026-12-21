@@ -231,8 +231,8 @@ export default function Navbar() {
   };
 
   return (
-    <header className="grid grid-cols-3 lg:flex items-center justify-between gap-4 h-17 lg:h-[76px] sticky top-0 left-0 border-b border-zinc-100/90 px-4 lg:px-8 xl:px-10 bg-white/92 backdrop-blur-md z-50">
-      <div className="flex items-center shrink-0">
+    <header className="grid grid-cols-3 lg:flex items-center justify-between gap-4 h-17 lg:h-auto lg:py-3.5 sticky lg:fixed top-0 left-0 lg:inset-x-0 border-b lg:border-b-0 border-zinc-100 px-4 lg:px-8 xl:px-10 bg-white lg:bg-transparent lg:pointer-events-none z-50">
+      <div className="flex items-center shrink-0 lg:hidden">
         <Link href="/" aria-label="NHAMPULE Início">
           <Image
             className="w-9 h-auto object-cover"
@@ -246,8 +246,11 @@ export default function Navbar() {
         </Link>
       </div>
 
+      {/* Espaçador invisível no desktop para centrar a barra glass com o botão à direita */}
+      <div className="hidden lg:block lg:w-[179px] shrink-0" aria-hidden="true" />
+
       {/* Navegação desktop — Liquid Glass Spotlight (azul do tema do site) */}
-      <div className="hidden lg:flex flex-1 min-w-0 items-center justify-center px-2">
+      <div className="hidden lg:flex flex-1 min-w-0 items-center justify-center px-2 lg:pointer-events-auto">
         <LiquidGlassSpotlightNavigation
           items={spotlightPrimaryItems}
           secondaryItems={spotlightSecondaryItems}
@@ -419,10 +422,10 @@ export default function Navbar() {
         </Sheet>
       </div>
 
-      <div className="justify-self-end gap-4">
+      <div className="justify-self-end gap-4 shrink-0 lg:pointer-events-auto">
         <Link
           href="/marcar-consulta"
-          className="inline-flex h-10 lg:h-11 w-fit whitespace-nowrap items-center justify-center rounded-xs border bg-[#1C2F45] px-3 md:px-7 text-xs sm:text-sm md:text-base font-medium text-white transition-colors hover:bg-[#172B46]"
+          className="inline-flex h-10 lg:h-11 w-fit whitespace-nowrap items-center justify-center rounded-xs border border-white/15 lg:border-white/20 bg-[#1C2F45] px-3 md:px-7 text-xs sm:text-sm md:text-base font-medium text-white shadow-sm lg:shadow-lg lg:shadow-[#0b1626]/25 transition-colors hover:bg-[#172B46]"
         >
           Marcar consulta
         </Link>

@@ -18,17 +18,21 @@ export default function HeroSection() {
                 className="hidden md:inline bottom-0 right-0 md:bottom-auto object-cover object-[70%_center] md:brightness-110 sm:object-scale-down"
                 priority
             />
-            <div className="relative flex flex-col justify-center z-10 max-w-5xl px-4 lg:px-10 h-auto py-15 md:py-0 bg-white md:bg-transparent bg-[url('/theme1.jpg')] bg-cover bg-center bg-no-repeat md:bg-none">
+            <div className="relative flex flex-col justify-center z-10 max-w-5xl px-4 lg:px-10 h-auto py-15 md:py-0 md:pt-20 bg-white md:bg-transparent bg-[url('/theme1.jpg')] bg-cover bg-center bg-no-repeat md:bg-none">
                 <div>
-                    <h1
-                        className="text-3xl md:text-5xl lg:text-5xl font-medium text-[#172B46] md:text-white text-center md:text-left"
-                    >
-                        <b>NHAMPULE</b>
-                        <span className="block font-normal text-xl text-gray-600 md:text-white text-center md:text-left">
-                            Escritório de Advocacia e Solicitadoria Jurídica
-                        </span>
+                    <h1 className="sr-only">
+                        NHAMPULE — Escritório de Advocacia e Solicitadoria Jurídica
                     </h1>
-
+                    <div className="relative mx-auto md:mx-0 w-[280px] sm:w-[340px] md:w-[410px] lg:w-[470px] aspect-[5/1] overflow-hidden">
+                        <Image
+                            src="/logo2bg.png"
+                            alt="NHAMPULE — Advocacia & Solicitadoria Jurídica"
+                            width={1600}
+                            height={1600}
+                            priority
+                            className="absolute left-1/2 top-1/2 w-[186%] max-w-none -translate-x-1/2 -translate-y-[51.8%] brightness-0 md:brightness-100 select-none"
+                        />
+                    </div>
                 </div>
                 <div
                     className="mt-10 md:mt-10 text-base text-gray-600 md:text-white max-w-3xl leading-relaxed text-center md:text-left"
